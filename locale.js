@@ -1,5 +1,5 @@
 'use strict';
-// Translations of the beta chat controls; legal notices remain in English.
+// Core interface translations. English fallback for untranslated phrases; legal pages remain English.
 const phrases={
 "Connect to see activity":["اتصل لعرض النشاط","সক্রিয়তা দেখতে সংযোগ করুন"],
 "Good conversations.":["محادثات رائعة.","সুন্দর কথোপকথন।"],
@@ -7,7 +7,7 @@ const phrases={
 "Discover someone new, anywhere in the world.":["تعرّف على أشخاص جدد من حول العالم.","বিশ্বের যেকোনো প্রান্তে নতুন মানুষের সাথে পরিচিত হোন।"],
 "MEET · CHAT · PLAY":["تعارف · دردشة · العب","পরিচয় · চ্যাট · খেলা"],
 "Adults only · 18+":["للبالغين فقط · 18+","শুধু প্রাপ্তবয়স্কদের জন্য · ১৮+"],
-"· Text only. No account required. Do not share personal information. Chats are not end-to-end encrypted.":[" · نص فقط. لا حاجة لحساب. لا تشارك معلومات شخصية. المحادثات ليست مشفرة من طرف إلى طرف."," · শুধু টেক্সট। অ্যাকাউন্ট প্রয়োজন নেই। ব্যক্তিগত তথ্য শেয়ার করবেন না। চ্যাট প্রান্ত-থেকে-প্রান্ত এনক্রিপ্টেড নয়।"],
+"· Text only. No account required. Do not share personal information. Chats are not end-to-end encrypted. Chat partners can save messages.":[" · نص فقط. لا حاجة لحساب. لا تشارك معلومات شخصية. المحادثات ليست مشفرة من طرف إلى طرف. يمكن لشريك المحادثة حفظ الرسائل."," · শুধু টেক্সট। অ্যাকাউন্ট প্রয়োজন নেই। ব্যক্তিগত তথ্য শেয়ার করবেন না। চ্যাট প্রান্ত-থেকে-প্রান্ত এনক্রিপ্টেড নয়। চ্যাট সঙ্গী বার্তা সংরক্ষণ করতে পারেন।"],
 "Find your match":["اعثر على شريك للدردشة","কথোপকথনের সঙ্গী খুঁজুন"],
 "Restricted access code":["رمز الدخول التجريبي (للبالغين المعتمدين فقط)","বেটা অ্যাক্সেস কোড (অনুমোদিত প্রাপ্তবয়স্ক পরীক্ষক)"],
 "Private access code":["رمز الدخول الخاص","ব্যক্তিগত বেটা কোড"],
@@ -66,10 +66,93 @@ const phrases={
 "A valid personal access pass is required":["يلزم تصريح تجريبي شخصي صالح للبالغين","বৈধ ব্যক্তিগত প্রাপ্তবয়স্ক বেটা পাস প্রয়োজন"],
 "A valid restricted-access code is required":["يلزم رمز دخول تجريبي صالح","বৈধ বেটা অ্যাক্সেস কোড প্রয়োজন"]
 };
-const original=new WeakMap();let lang=localStorage.getItem('szLang')||'en';if(!['en','ar','bn'].includes(lang))lang='en';
-window.tr=function(value){if(lang==='en')return value;const str=String(value),key=str.trim();const t=phrases[key]?.[lang==='ar'?0:1];if(t)return str.replace(key,t);if(str.startsWith('Connected · '))return tr('Connected')+' · '+str.slice(12);return value;};
-window.applyLanguage=function(){document.documentElement.lang=lang;document.documentElement.dir=lang==='ar'?'rtl':'ltr';document.getElementById('language').value=lang;
-const walker=document.createTreeWalker(document.querySelector('main'),NodeFilter.SHOW_TEXT);let n;while(n=walker.nextNode()){if(n.parentElement.closest('#messages,#status,#online,#game,#safetyStatus,#network,#board,#language,script'))continue;if(!original.has(n))original.set(n,n.nodeValue);n.nodeValue=tr(original.get(n));}
+
+Object.assign(phrases,{
+"online now":["متصل الآن","এখন অনলাইন"],
+"Connecting…":["جارٍ الاتصال…","সংযোগ হচ্ছে…"],
+"Chatting with":["تدردش مع","চ্যাট করছেন"],
+"Country not shared":["البلد غير معروض","দেশ প্রকাশ করা হয়নি"],
+"Shared interests":["اهتمامات مشتركة","সাধারণ আগ্রহ"],
+"Chat by interest":["دردشة حسب الاهتمام","আগ্রহ অনুযায়ী চ্যাট"],
+"Any interest":["أي اهتمام","যেকোনো আগ্রহ"],
+"Add your own interest":["أضف اهتمامك","নিজস্ব আগ্রহ যোগ করুন"],
+"Add":["إضافة","যোগ করুন"],
+"Choose up to five interests. Matching requires a shared interest when selected.":["اختر حتى خمسة اهتمامات. يلزم اهتمام مشترك عند الاختيار.","পাঁচটি পর্যন্ত আগ্রহ বেছে নিন। বেছে নিলে মিল থাকা প্রয়োজন।"],
+"Home":["الرئيسية","হোম"],
+"New STRANZOO":["سترانزو جديد","নতুন STRANZOO"],
+"Games":["ألعاب","খেলা"],
+"Chat over — Talk to someone":["انتهت المحادثة — تحدث مع شخص آخر","চ্যাট শেষ — অন্য কারও সাথে কথা বলুন"],
+"Save chat":["حفظ المحادثة","চ্যাট সংরক্ষণ"],
+"Download PDF":["تنزيل PDF","PDF ডাউনলোড"],
+"Download image":["تنزيل صورة","ছবি ডাউনলোড"],
+"Sponsored":["برعاية","স্পন্সরকৃত"],
+"Play music":["تشغيل الموسيقى","গান চালান"],
+"Stop music":["إيقاف الموسيقى","গান বন্ধ করুন"],
+"Select a game":["اختر لعبة","একটি খেলা বেছে নিন"],
+"Connect four":["أربعة على التوالي","কানেক্ট ফোর"],
+"Rock paper scissors":["حجر ورقة مقص","পাথর কাগজ কাঁচি"],
+"Choose your move":["اختر حركتك","চাল বেছে নিন"],
+"rock":["حجر","পাথর"],"paper":["ورقة","কাগজ"],"scissors":["مقص","কাঁচি"],
+"Illegal sales or solicitation":["بيع أو استدراج غير قانوني","অবৈধ বিক্রি বা প্রস্তাব"],
+"Challenge your chat partner in a separate game window.":["تحدى شريكك في نافذة لعبة منفصلة.","আলাদা গেম উইন্ডোতে সঙ্গীকে চ্যালেঞ্জ করুন।"],
+"Save the visible conversation on your device only. Respect your partner’s privacy. Do not publish or share their messages without permission.":["احفظ المحادثة الظاهرة على جهازك فقط. احترم خصوصية شريكك ولا تنشر رسائله دون إذن.","দৃশ্যমান কথোপকথন শুধু আপনার ডিভাইসে সংরক্ষণ করুন। সঙ্গীর গোপনীয়তা সম্মান করুন; অনুমতি ছাড়া শেয়ার করবেন না।"],
+"Notifications on":["الإشعارات مفعلة","বিজ্ঞপ্তি চালু"],"Notifications off":["الإشعارات معطلة","বিজ্ঞপ্তি বন্ধ"],
+"Session ended. Start chat again.":["انتهت الجلسة. ابدأ محادثة جديدة.","সেশন শেষ। আবার চ্যাট শুরু করুন।"]
+});
+// Additional core-interface dictionaries, indexed by hi, ur, es, fr, id, tr, zh.
+const moreLanguages=['hi','ur','es','fr','id','tr','zh'];
+const extra={
+"Good conversations.":["अच्छी बातचीत।","اچھی گفتگو۔","Buenas conversaciones.","De belles conversations.","Percakapan menyenangkan.","Güzel sohbetler.","精彩对话。"],
+"New connections.":["नए रिश्ते।","نئے رابطے۔","Nuevas conexiones.","De nouvelles rencontres.","Koneksi baru.","Yeni bağlantılar.","新的相遇。"],
+"Discover someone new, anywhere in the world.":["दुनिया में कहीं भी नए लोगों से मिलें।","دنیا بھر میں نئے لوگوں سے ملیں۔","Conoce gente nueva en cualquier lugar del mundo.","Rencontrez de nouvelles personnes partout dans le monde.","Temui orang baru di mana saja.","Dünyanın her yerinden yeni insanlarla tanışın.","认识世界各地的新朋友。"],
+"Adults only · 18+":["केवल वयस्क · 18+","صرف بالغ · 18+","Solo adultos · 18+","Adultes uniquement · 18+","Khusus dewasa · 18+","Yalnızca yetişkinler · 18+","仅限成人 · 18+"],
+"Find your match":["अपना साथी खोजें","اپنا ساتھی تلاش کریں","Encuentra tu pareja de chat","Trouvez votre partenaire","Temukan teman ngobrol","Eşleşme bul","寻找聊天伙伴"],
+"I am 18 or older.":["मैं 18 वर्ष या अधिक का हूँ।","میری عمر 18 سال یا زیادہ ہے۔","Tengo 18 años o más.","J’ai 18 ans ou plus.","Saya berusia 18 tahun atau lebih.","18 yaşında veya daha büyüğüm.","我已年满18岁。"],
+"I agree to the":["मैं सहमत हूँ","میں متفق ہوں","Acepto los","J’accepte les","Saya menyetujui","Kabul ediyorum:","我同意"],
+"terms":["शर्तें","شرائط","términos","conditions","ketentuan","koşullar","条款"],
+"and":["और","اور","y","et","dan","ve","与"],
+"community rules":["सामुदायिक नियम","کمیونٹی قوانین","normas de la comunidad","règles de la communauté","aturan komunitas","topluluk kuralları","社区规则"],
+", and read the":[", और पढ़ा है","، اور پڑھا ہے",", y he leído el",", et j’ai lu l’",", dan telah membaca",", ve okudum",", 并已阅读"],
+"privacy notice":["गोपनीयता सूचना","رازداری نوٹس","aviso de privacidad","avis de confidentialité","pemberitahuan privasi","gizlilik bildirimi","隐私声明"],
+"Your country":["आपका देश","آپ کا ملک","Tu país","Votre pays","Negara Anda","Ülkeniz","你的国家"],
+"Prefer not to say":["नहीं बताना","نہیں بتانا","Prefiero no decirlo","Je préfère ne pas répondre","Tidak ingin menyebutkan","Belirtmek istemiyorum","不愿透露"],
+"Meet people from":["लोगों से मिलें","ان لوگوں سے ملیں","Conocer gente de","Rencontrer des personnes de","Temui orang dari","Şu ülkeden kişilerle tanış","结识来自"],
+"🌐 Worldwide":["🌐 दुनिया भर में","🌐 دنیا بھر میں","🌐 Todo el mundo","🌐 Monde entier","🌐 Seluruh dunia","🌐 Dünya çapında","🌐 全球"],
+"Chat by interest":["रुचि के अनुसार चैट","دلچسپی کے مطابق چیٹ","Chatear por intereses","Discuter par centre d’intérêt","Obrolan menurut minat","İlgi alanına göre sohbet","按兴趣聊天"],
+"Any interest":["कोई भी रुचि","کوئی بھی دلچسپی","Cualquier interés","Tous les intérêts","Semua minat","Herhangi bir ilgi","任意兴趣"],
+"Add":["जोड़ें","شامل کریں","Añadir","Ajouter","Tambah","Ekle","添加"],
+"Start chat":["चैट शुरू करें","چیٹ شروع کریں","Iniciar chat","Commencer","Mulai obrolan","Sohbete başla","开始聊天"],
+"Next stranger":["अगला अजनबी","اگلا اجنبی","Siguiente persona","Personne suivante","Orang berikutnya","Sonraki kişi","下一位陌生人"],
+"Restart search":["फिर खोजें","دوبارہ تلاش کریں","Reiniciar búsqueda","Relancer la recherche","Cari ulang","Yeniden ara","重新搜索"],
+"Leave chat":["चैट छोड़ें","چیٹ چھوڑیں","Salir del chat","Quitter le chat","Tinggalkan obrolan","Sohbetten ayrıl","离开聊天"],
+"Conversation":["बातचीत","گفتگو","Conversación","Conversation","Percakapan","Sohbet","聊天"],
+"Connected":["जुड़ा हुआ","منسلک","Conectado","Connecté","Terhubung","Bağlandı","已连接"],
+"Ready to connect":["जुड़ने के लिए तैयार","رابطے کے لیے تیار","Listo para conectar","Prêt à se connecter","Siap terhubung","Bağlanmaya hazır","准备连接"],
+"Looking for a match…":["साथी खोज रहे हैं…","ساتھی تلاش کر رہے ہیں…","Buscando…","Recherche en cours…","Mencari teman…","Eşleşme aranıyor…","正在寻找伙伴…"],
+"online now":["अभी ऑनलाइन","ابھی آن لائن","en línea ahora","en ligne","online sekarang","şu an çevrimiçi","当前在线"],
+"Chatting with":["बात कर रहे हैं","گفتگو کے ساتھ","Chateando con","Discussion avec","Mengobrol dengan","Sohbet edilen ülke","聊天对象来自"],
+"Country not shared":["देश साझा नहीं किया गया","ملک ظاہر نہیں کیا گیا","País no compartido","Pays non indiqué","Negara tidak dibagikan","Ülke paylaşılmadı","未分享国家"],
+"Your conversation appears here.":["आपकी बातचीत यहाँ दिखाई देगी।","آپ کی گفتگو یہاں ظاہر ہوگی۔","Tu conversación aparece aquí.","Votre conversation apparaît ici.","Percakapan Anda tampil di sini.","Sohbetiniz burada görünecek.","你的聊天将显示在这里。"],
+"Write a message…":["संदेश लिखें…","پیغام لکھیں…","Escribe un mensaje…","Écrivez un message…","Tulis pesan…","Mesaj yaz…","输入消息…"],
+"Send":["भेजें","بھیجیں","Enviar","Envoyer","Kirim","Gönder","发送"],
+"Block":["ब्लॉक करें","بلاک کریں","Bloquear","Bloquer","Blokir","Engelle","屏蔽"],
+"Report & block":["रिपोर्ट और ब्लॉक","رپورٹ اور بلاک","Denunciar y bloquear","Signaler et bloquer","Laporkan & blokir","Bildir ve engelle","举报并屏蔽"],
+"Home":["होम","ہوم","Inicio","Accueil","Beranda","Ana sayfa","主页"],
+"New STRANZOO":["नया STRANZOO","نیا STRANZOO","Nuevo STRANZOO","Nouveau STRANZOO","STRANZOO baru","Yeni STRANZOO","新 STRANZOO"],
+"Games":["खेल","کھیل","Juegos","Jeux","Permainan","Oyunlar","游戏"],
+"Play together":["साथ खेलें","ساتھ کھیلیں","Jugar juntos","Jouer ensemble","Bermain bersama","Birlikte oyna","一起玩"],
+"Save chat":["चैट सहेजें","چیٹ محفوظ کریں","Guardar chat","Enregistrer le chat","Simpan obrolan","Sohbeti kaydet","保存聊天"],
+"Chat over — Talk to someone":["चैट खत्म — किसी और से बात करें","چیٹ ختم — کسی اور سے بات کریں","Chat terminado — Habla con alguien","Chat terminé — Parlez à quelqu’un","Obrolan selesai — Cari teman baru","Sohbet bitti — Birileriyle konuş","聊天结束 — 找人聊天"],
+"Privacy":["गोपनीयता","رازداری","Privacidad","Confidentialité","Privasi","Gizlilik","隐私"],
+"Terms":["शर्तें","شرائط","Términos","Conditions","Ketentuan","Koşullar","条款"],
+"Safety":["सुरक्षा","حفاظت","Seguridad","Sécurité","Keamanan","Güvenlik","安全"],
+"Contact":["संपर्क","رابطہ","Contacto","Contact","Kontak","İletişim","联系"]
+};
+
+const original=new WeakMap();let lang=localStorage.getItem('szLang')||'en';if(!['en','ar','bn',...moreLanguages].includes(lang))lang='en';
+window.tr=function(value){if(lang==='en')return value;const str=String(value),key=str.trim();const t=lang==='ar'||lang==='bn'?phrases[key]?.[lang==='ar'?0:1]:extra[key]?.[moreLanguages.indexOf(lang)];if(t)return str.replace(key,t);if(str.startsWith('Connected · '))return tr('Connected')+' · '+str.slice(12);return value;};
+window.applyLanguage=function(){document.documentElement.lang=lang;document.documentElement.dir=['ar','ur'].includes(lang)?'rtl':'ltr';document.getElementById('language').value=lang;
+const walker=document.createTreeWalker(document.querySelector('main'),NodeFilter.SHOW_TEXT);let n;while(n=walker.nextNode()){if(n.parentElement.closest('#messages,#status,#online,#chatOnline,#peerLocation,#sharedInterest,#game,#safetyStatus,#network,#board,#language,#announcementText,#bannerTitle,#musicTitle,#socialLinks,#interestTags,script'))continue;if(!original.has(n))original.set(n,n.nodeValue);n.nodeValue=tr(original.get(n));}
 for(const input of document.querySelectorAll('[placeholder]')){if(!original.has(input))original.set(input,input.placeholder);input.placeholder=tr(original.get(input));}
 const names=new Intl.DisplayNames([lang],{type:'region'});for(const el of [document.getElementById('country'),document.getElementById('mode')]){for(const option of el.options){if(/^[A-Z]{2}$/.test(option.value)&&option.value!=='XX')option.textContent=String.fromCodePoint(...[...option.value].map(x=>127397+x.charCodeAt(0)))+' '+names.of(option.value);}}
 window.dispatchEvent(new Event('stranzoo-language'));};

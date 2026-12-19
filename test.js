@@ -30,7 +30,7 @@ test('support contact is present in all relevant public documents',async()=>{
   for(const route of ['/contact','/privacy','/terms','/guidelines']){
     const r=await fetch(base+route);const html=await r.text();assert.match(html,/href="mailto:info@stranzoo\.com"/);assert.equal(r.headers.get('x-robots-tag'),'noindex, nofollow');
   }
-  assert.equal((await (await fetch(base+'/health')).json()).version,'1.4.1');
+  assert.equal((await (await fetch(base+'/health')).json()).version,'1.5.0');
 });
 test('country matching and synchronized game, private invites, duplicate messages, report evidence and block',async()=>{
   const a=await join(),b=await join();const [A,B]=await pair(a,b,'');
@@ -163,4 +163,45 @@ test('adult pass gate, one browser, owner-only access administration, individual
     assert.equal((await send('poll',{ack:0},b.id)).status,401);
     const list=await send('admin/access/list',{},secret);assert.ok(list.passes.every(p=>!p.token&&!p.token_hash&&!p.device_hash));assert.ok(list.moderators.every(m=>!m.token&&!m.token_hash));
   }finally{proc.kill();}
+});
+
+test('V1.5 publication, active browser count, interests, multiplayer games and owner-reviewed restriction',async()=>{
+ const send=async(route,body={},token='',cookie='')=>{const r=await fetch(base+'/'+route,{method:'POST',headers:{'Content-Type':'application/json','Origin':'https://www.stranzoo.com',Authorization:'Bearer '+token,Cookie:cookie},body:JSON.stringify(body)});return {status:r.status,cookie:r.headers.get('set-cookie')?.split(';')[0],...await r.json()};};
+ const first=await send('presence'),same=await send('presence',{},'',first.cookie),other=await send('presence');assert.equal(same.online,first.online);assert.equal(other.online,first.online+1);
+ const a=(await send('join',{adult:true,rules:true},'',first.cookie)).id,b=(await send('join',{adult:true,rules:true},'',other.cookie)).id;
+ await send('start',{country:'BH',mode:'BD',interests:['astronomy','music'],visible:true},a);
+ await send('start',{country:'BD',mode:'BH',interests:['astronomy'],visible:true},b);
+ const A=await send('poll',{ack:0},a),B=await send('poll',{ack:0},b);assert.equal(A.room,B.room);assert.deepEqual(A.interests,['astronomy']);
+ assert.equal((await send('game-select',{room:A.room,kind:'connect-four'},a)).status,200);
+ const g=(await send('poll',{ack:0},a)).board;assert.equal(g.cells.length,42);
+ for(const [t,cell] of [[a,0],[b,1],[a,0],[b,1],[a,0],[b,1],[a,0]])assert.equal((await send('move',{room:A.room,round:g.round,cell},t)).status,200);
+ assert.equal((await send('poll',{ack:0},b)).board.status,'X wins');
+ assert.equal((await send('game-select',{room:A.room,kind:'rock-paper-scissors'},a)).status,200);
+ const r=(await send('poll',{ack:0},a)).board;
+ await send('move',{room:A.room,round:r.round,choice:'rock'},a);
+ assert.equal((await send('poll',{ack:0},b)).board.peerChoice,null);
+ await send('move',{room:A.room,round:r.round,choice:'scissors'},b);
+ assert.equal((await send('poll',{ack:0},a)).board.status,'X wins');
+ assert.equal((await send('admin/publish',{action:'announce',text:'local only'})).status,403);
+ assert.equal((await send('admin/publish',{action:'announce',text:'local only'},secret)).status,200);
+ assert.equal((await send('presence',{},'',first.cookie)).announcement.text,'local only');
+ assert.equal((await send('admin/publish',{action:'social',instagram:'https://example.invalid/profile'},secret)).status,400);
+ assert.equal((await send('admin/publish',{action:'social',instagram:'https://www.instagram.com/sample'},secret)).status,200);
+ const image='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jP1sAAAAASUVORK5CYII=';
+ const p=await send('admin/publish',{action:'banner',data:image,title:'Local synthetic banner',sponsored:true,rights:true},secret);
+ assert.equal(p.status,200);assert.equal(p.publication.banner.sponsored,true);assert.equal((await fetch(base+p.publication.banner.url)).headers.get('content-type'),'image/png');
+ const m=await send('admin/publish',{action:'music',data:Buffer.from('ID3synthetic').toString('base64'),title:'Local range fixture',rights:true},secret);
+ assert.equal(m.status,200);const range=await fetch(base+m.publication.music.url,{headers:{Range:'bytes=0-2'}});assert.equal(range.status,206);assert.equal(await range.text(),'ID3');
+ await send('admin/publish',{action:'stop-music'},secret);
+ assert.equal((await send('presence')).music.active,false);
+ for(const action of ['clear-announcement','clear-music','clear-banner'])assert.equal((await send('admin/publish',{action},secret)).status,200);
+ const contact=await send('message',{room:A.room,text:'https://example.invalid',mid:'blocked-link-01'},a);assert.equal(contact.status,400);
+ // Synthetic prohibited-sales detection fixture; should never reach the other user.
+ const flagged=await send('message',{room:A.room,text:'I am selling cocaine',mid:'local-flagged-01'},a);assert.equal(flagged.status,403);
+ const reports=await send('admin/list',{},secret);const report=reports.reports.find(r=>r.reason==='illegal solicitation');assert.ok(report?.canRestrict);assert.equal(report.targetDevice,undefined);
+ assert.equal((await send('admin/action',{id:report.id,action:'ban-device-indefinite',confirmed:true},secret)).status,200);
+ const restriction=(await send('admin/restrictions',{},secret)).restrictions.find(r=>r.indefinite);assert.ok(restriction);
+ assert.equal((await send('join',{adult:true,rules:true},'',first.cookie)).status,403);
+ assert.equal((await send('admin/unrestrict',{reference:restriction.reference},secret)).status,200);
+ assert.equal((await send('join',{adult:true,rules:true},'',first.cookie)).status,200);
 });

@@ -3,7 +3,7 @@ const crypto = require('node:crypto');
 const { Pool } = require('pg');
 
 const TTL = 86400000, LIMIT = 500;
-const priority = r => r.kind === 'abuse' && (r.reason === 'suspected minor' || r.reason === 'threat') ? 0 : r.kind === 'abuse' ? 1 : 2;
+const priority = r => r.kind === 'abuse' && (r.reason === 'suspected minor' || r.reason === 'threat' || r.reason === 'illegal solicitation') ? 0 : r.kind === 'abuse' ? 1 : 2;
 const metadata = row => Buffer.from([row.id, String(row.created), String(row.priority)].join('|'));
 function encryption(keyHex) {
   if(typeof keyHex !== 'string' || !/^[a-fA-F0-9]{64}$/.test(keyHex)) throw Error('REPORT_ENCRYPTION_KEY must be 32 random bytes encoded as 64 hexadecimal characters');
@@ -52,6 +52,8 @@ function makePostgresStore(raw, keyHex, poolOverride) {
       const result=await pool.query('SELECT device_hash,expires_at FROM moderation.device_bans WHERE expires_at > $1',[now]);
       return result.rows.map(r=>[r.device_hash,Number(r.expires_at)]);
     },
+    async banDevice(device,expires){await pool.query('INSERT INTO moderation.device_bans(device_hash,expires_at) VALUES($1,$2) ON CONFLICT(device_hash) DO UPDATE SET expires_at=GREATEST(moderation.device_bans.expires_at,EXCLUDED.expires_at)',[device,expires]);},
+    async unbanDevice(device){await pool.query('UPDATE moderation.device_bans SET expires_at=$2 WHERE device_hash=$1',[device,Date.now()]);},
     prune,
     async add(record) {
       const rank=priority(record), payload=codec.seal(record,rank);

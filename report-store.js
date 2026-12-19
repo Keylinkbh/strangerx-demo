@@ -4,7 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const TTL = 86400000, LIMIT = 500;
-const priority = r => r.reason === 'suspected minor' || r.reason === 'threat' ? 0 : r.kind === 'abuse' ? 1 : 2;
+const priority = r => r.reason === 'suspected minor' || r.reason === 'threat' || r.reason === 'illegal solicitation' ? 0 : r.kind === 'abuse' ? 1 : 2;
 function makeStore(file=process.env.REPORT_STORE_PATH, databaseUrl=process.env.DATABASE_URL) {
   if(databaseUrl) {
     if(file)throw Error("Choose either DATABASE_URL or REPORT_STORE_PATH, not both");

@@ -1,17 +1,14 @@
-## Current access mode (V1.4.1)
-Direct 18+ chat access is enabled by default, without beta codes or passes. Age and rules consent still required, but age is self-declared. Existing secret values and moderator roles are unchanged. To restore the restricted entry gate, set CHAT_ACCESS_MODE=invite on Render and redeploy. No search indexing or advertising is enabled. Historical release instructions below describe earlier versions.
+# STRANZOO 1.5.0 — Live chat and publishing
 
-# STRANZOO 1.4.1
-
-Independent 18+ anonymous text chat and tic-tac-toe platform. This update is a testing beta, not a production-ready release.
-
+Direct 18+ entry, no required beta code, with age self-declaration and rules consent. New V1.5 brings live browser counts, a responsive match/conversation layout, three multiplayer games, interest matching, admin announcements, optional radio playback, sponsored/owner banner placements, social profile links, local PDF/PNG transcript exports, and reviewed browser restrictions. See [V1.5 release notes](V1.5-RELEASE.md) for current instructions and limitations; earlier version notes below are historical. Search indexing remains disabled pending broad-launch safety review. 
+   
 ## Run
 Node 22+. Run `npm ci`, `npm test`, then `npm start` and open http://localhost:3000.
 
 ## Render deployment
 Existing repository: Keylinkbh/strangerx-demo. Upload all files at repository root (not a nested folder). Preserve main, Render free compute plan, Singapore region, npm install build, npm start command. The service accepts HTTPS origin requests from www.stranzoo.com, stranzoo.com and strangerx-demo.onrender.com. The health endpoint is /health; existing / health check remains functional. Set ADMIN_TOKEN in Render as a strong random secret of at least 32 characters before enabling operator access; never commit the value. Open /admin and enter it to see moderation reports. No default secret is included.
 
-## Changes from V0.4
+## Historical V1.0 changes
 - STRANZOO wordmark, favicon, responsive violet interface, dark/light themes.
 - Country filters and optional visibility, private invite codes, eight-second long polling, reconnect grace, session expiration, message ID deduplication and room isolation.
 - Server-side turn validation, synchronized reset, explicit report and block, optional evidence, feedback and protected moderation queue.
@@ -19,7 +16,7 @@ Existing repository: Keylinkbh/strangerx-demo. Upload all files at repository ro
 - Canonical and share metadata; HTML and X-Robots-Tag noindex deliberately prevent indexing during beta. Robots.txt allows crawling so compliant search engines can read the noindex rule.
 - No analytics, ads, AI, media uploads, or paid services added.
 
-## Known limits and prelaunch requirements
+## Historical prelaunch requirements (see V1.5 release notes for current limits)
 The free service may spin down. Chat sessions and session-level blocks remain in memory and are lost on restart. Database-backed browser restrictions persist across restarts for up to 24 hours, provided the DEVICE_SECRET stays unchanged. With DATABASE_URL and REPORT_ENCRYPTION_KEY configured, submitted reports and feedback survive application restarts in the dedicated encrypted database. Without those settings the default queue remains volatile. Reports expire from the moderation queue after 24 hours; physical deletion runs on queue access and every six hours while the app is awake, and provider recovery history may retain data temporarily. A session ban/block can be evaded by starting a new session. Minors are not reliably excluded: V1.4 requires an operator-confirmed adult pass plus self-declaration, not independent age verification. No E2E encryption, automated content review, around-the-clock moderation, guaranteed backup/restore, support SLA, guaranteed privacy-request response, or cross-instance synchronization. The public pages are beta disclosures, not final legal compliance. For a broad international launch, confirm the operator’s public correspondence details, mailbox continuity and verified support/privacy/abuse process, review applicable privacy and online safety responsibilities with qualified advisers, implement appropriate age assurance, durable restricted moderation, retention controls and escalation workflows, conduct load/security/mobile tests, and arrange active moderation. Recheck analytics/advertising consent and eligibility before adding any SDK. Keep noindex until these are resolved.
 
 ## Verification

@@ -15,3 +15,83 @@ button,input,select{min-height:44px}
 [dir=rtl] #messages .self{margin-inline-start:auto;margin-inline-end:0}
 [dir=rtl] #board{direction:ltr}
 @media(max-width:480px){header{flex-wrap:wrap;gap:8px}.brand{margin-inline-end:auto}header #online{order:4;width:100%;text-align:center}#language{max-width:108px}.hero{padding:18px}.hero h1{font-size:2rem}#chat input{min-width:0}#chat button{flex-shrink:0}section{min-width:0}.row{flex-wrap:wrap}input,select{font-size:16px}#messages{min-height:190px;max-height:45dvh}}
+
+/* V1.5: aligned panels, larger messages and responsive chat-stage layout. */
+:root{--live:#46f2a0;--live-bg:#123729}
+.light{--live:#08773e;--live-bg:#e0f9ea}
+main{width:min(1200px,100%)}
+header{position:relative;gap:10px}
+.live{font-weight:800;color:var(--live)!important}
+.pill.live,.status-badge.connected{border-color:var(--live);background:var(--live-bg);color:var(--live)!important}
+.pill.live::before,.status-badge.connected::before{content:"";display:inline-block;width:8px;height:8px;margin-inline-end:7px;border-radius:50%;background:var(--live);box-shadow:0 0 10px var(--live)}
+.status-badge{border:1px solid var(--edge);border-radius:40px;padding:6px 12px;font-weight:700}
+.status-badge.connected{font-size:13px}
+#notifications[aria-pressed="false"]{opacity:.55}
+.check{display:flex;align-items:flex-start;gap:10px;line-height:1.45;font-size:14px;margin:0}
+.check input[type=checkbox]{appearance:auto;flex:0 0 19px;width:19px;height:19px;min-height:0;margin:1px 0 0;accent-color:var(--button)}
+.check span{flex:1;min-width:0}
+.layout{grid-template-columns:minmax(310px,.85fr) minmax(0,1.5fr);align-items:stretch;gap:18px}
+.setup{display:flex;flex-direction:column;gap:12px}
+.setup-actions{display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:auto;padding-top:5px}
+.setup-actions #start{min-height:48px}
+.conversation{display:flex;flex-direction:column;min-height:610px;gap:10px;min-width:0}
+.conversation h2,.setup h2{margin:0}
+.chat-meta{display:flex;align-items:center;flex-wrap:wrap;gap:8px 15px;font-size:12px;color:var(--muted);padding:0 0 7px}
+.chat-meta span+span{border-inline-start:1px solid var(--edge);padding-inline-start:12px}
+#messages{height:auto;flex:1;min-height:355px;max-height:66dvh;scrollbar-width:thin;padding:14px;gap:10px}
+#messages p{white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:plaintext}
+#messages .self{background:#6342be;align-self:flex-end;margin:0}
+#chat{margin-top:0}
+#chat input{font-size:16px}
+.chat-actions{display:flex;gap:8px;flex-wrap:wrap}
+.chat-actions button{font-size:13px;flex:1;min-width:max-content}
+.interest-row{display:flex;gap:6px}
+.interest-row input{margin:0;flex:1}
+.tags{display:flex;gap:6px;flex-wrap:wrap}
+.tags button{font-size:12px;min-height:32px;padding:4px 10px;color:var(--accent);border-radius:40px}
+.announcement,.music-bar{margin-top:14px;display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--edge);border-radius:14px;background:var(--panel)}
+.announcement{border-inline-start:4px solid var(--accent)}
+.announcement span{flex:1;overflow-wrap:anywhere;white-space:pre-wrap}
+.announcement strong{font-size:12px;color:var(--accent)}
+.music-bar{justify-content:space-between}
+.music-bar small,.music-bar strong{display:block}
+.chat-over{border:1px solid var(--edge);border-radius:14px;background:var(--panel2);padding:14px;text-align:center}
+.chat-over h3{margin:2px 0;font-size:17px}
+.ad-banner{position:relative;margin-top:14px;background:var(--bg);border-radius:12px;overflow:hidden}
+.ad-banner img{display:block;width:100%;max-height:350px;object-fit:contain}
+.ad-banner p{margin:0;padding:8px;font-size:12px}
+.sponsored{display:inline-block;background:var(--panel2);border:1px solid var(--edge);color:var(--ink);font-size:11px;padding:3px 8px;margin:8px;border-radius:24px}
+.game-launcher{margin-top:18px;display:flex;gap:22px;align-items:center;justify-content:space-between}
+.game-launcher p{margin:0;font-size:14px}
+.game-cards{display:grid;grid-template-columns:repeat(3,minmax(100px,1fr));gap:10px;flex:1;max-width:650px}
+.game-card{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:12px;font-size:13px;min-height:90px;text-align:center}
+.game-card span{color:var(--accent);font-size:22px}
+.game-dialog{width:min(500px,95vw);max-height:92dvh;overflow:auto}
+.game-dialog #board{margin:12px auto;max-width:320px;direction:ltr}
+.game-dialog #board.connect-four{grid-template-columns:repeat(7,minmax(0,1fr));max-width:420px;gap:4px}
+.game-dialog #board.connect-four button{min-height:34px;font-size:18px;padding:2px;aspect-ratio:1}
+#board .game-x{color:#b4a3ff}#board .game-o{color:#ffbf6d}.light #board .game-x{color:#5b37bf}.light #board .game-o{color:#9c4908}
+.game-dialog #board.rps{grid-template-columns:repeat(3,1fr);max-width:400px}
+.game-dialog #board.rps button{font-size:16px;aspect-ratio:auto;padding:12px 5px}
+.social-links{display:flex;gap:14px;flex-wrap:wrap}
+.admin-publish{display:grid;gap:10px}
+.admin-publish h3{margin:15px 0 3px}
+.admin-publish .admin-preview img{max-width:100%;max-height:160px;object-fit:contain}
+.admin-publish input[type=file]{padding:8px}
+.admin-publish textarea{min-height:90px}
+@media(max-width:760px){
+ main{padding:14px}.layout{grid-template-columns:1fr}.hero{padding:22px 0 14px}.hero h1{font-size:clamp(32px,9vw,47px)}
+ .conversation{min-height:500px}.conversation #messages{min-height:260px}
+ #main:not(.chat-stage) .conversation,#main:not(.chat-stage) .game-launcher{display:none}
+ #main.chat-stage .setup,#main.chat-stage .hero,#main.chat-stage .notice{display:none}
+ #main.chat-stage .layout{margin-top:12px}
+ #main.chat-stage .conversation{min-height:calc(100dvh - 130px)}
+ #main.chat-stage #messages{min-height:38dvh;max-height:65dvh}
+ .game-launcher{display:block;padding:14px}.game-cards{margin-top:12px;max-width:none;gap:6px;grid-template-columns:repeat(3,minmax(0,1fr))}
+ .game-card{font-size:11px;padding:8px 3px}.game-card span{font-size:19px}
+ .game-dialog{width:96vw;max-height:93dvh;padding:14px}
+ header #online{order:0;width:auto;margin-inline-start:auto;text-align:center}
+ header{gap:6px}.brand{font-size:20px}.brand img{width:32px;height:32px}
+ #language{min-width:72px;max-width:100px}.icon{width:42px}
+ .chat-actions button{min-width:0;font-size:12px;padding:8px}.setup-actions{grid-template-columns:1fr}
+}
