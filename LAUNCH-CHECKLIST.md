@@ -9,14 +9,14 @@ Status: testing beta. Do not enable search indexing or advertise an unrestricted
 
 ## Infrastructure / operations gates
 - [ ] Establish durable restricted report and support storage with backup/retention and restore test. Free Render compute has an ephemeral filesystem, including when using SQLite there. A persistent mount or suitable external managed database is required. Do not store reports in public GitHub.
-- [ ] Establish real, monitored abuse, support, and privacy contacts; confirm message delivery in both directions. The contact form is not a mailbox and needs a staffed queue.
+- [ ] Confirm email delivery in both directions and establish a monitored support, privacy and abuse inbox at info@stranzoo.com; the Hostinger trial expires 18 January 2027. The contact form remains a temporary queue, not a mailbox.
 - [ ] Designate the actual operator and moderation team; document response times, escalation, appeals, handling threats and suspected minors, evidence access and deletion. Check urgent reports first. Never promise unstaffed 24/7 review.
 - [ ] Establish applicable age assurance; a self-declared 18+ checkbox does not establish age. Configure geographic access limits where appropriate until regional assessment is complete.
 - [ ] Review privacy/online-safety/legal duties for the operator and intended countries, including data transfers, lawful bases, retention, data subject rights, complaint channels and child safety. Publish accurate notices, operator information and working contact channels after review.
 - [ ] Test actual two-device connections Bahrain ↔ Bangladesh, intermittent connection and resume, private invites, duplicate messages, games, blocking, abuse reporting and moderation, accessibility and mobile layout.
 - [ ] Conduct load and independent security testing: abuse flooding, bypasses, session theft, rate limits, data restoration and incident response. Verify production secrets kept out of logs and public repository.
 - [ ] Establish hosting uptime/capacity targets. In-memory chat and bans are single-instance; restarts terminate sessions. Before scaling, design shared coordination and durable ban/decision storage.
-- [ ] Verify domain and brand rights as appropriate. Complete Google Search Console and Bing ownership verification using exact records and preserve email DNS. Remove noindex only after go-live approval and sitemap/canonical verification.
+- [ ] Verify domain and brand rights as appropriate. Google Search Console and Bing ownership verified on 19 December 2026; preserve exact verification and email DNS records. Remove noindex only after go-live approval and sitemap/canonical verification.
 - [ ] Defer advertisements, analytics and AI until appropriate privacy/consent controls, vendor policies, safety and commercial eligibility are verified.
 
 ## Release and rollback

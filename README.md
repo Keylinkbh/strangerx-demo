@@ -1,4 +1,4 @@
-# STRANZOO 1.1.0-beta
+# STRANZOO 1.1.1-beta
 
 Independent 18+ anonymous text chat and tic-tac-toe platform. This update is a testing beta, not a production-ready release.
 
@@ -27,4 +27,4 @@ npm test checks the API and static routes. It does not replace a live two-phone 
 - Optional BETA_ACCESS_CODE (16+ random characters) limits new chat joins. Contact feedback remains available separately with a feedback-only session. Do not disclose the code publicly. The existing free site does not enable this until configured.
 - First-party signed 24-hour device cookie, rate limits and a best-effort temporary device block. DEVICE_SECRET may be configured as a random secret at least 32 characters; otherwise signing key is random on each restart. Device bans remain in memory and cannot prevent determined evasion.
 - Priority sorting of threat and suspected-minor reports, review status and time, moderation queue storage indicator, categories for contact feedback.
-- No external mail account, analytics, advertising or age-verification provider is configured.
+- The public support address is info@stranzoo.com (Hostinger). The temporary feedback form does not send email. Verify delivery in both directions and continued mailbox availability; no analytics, advertising or age-verification provider is configured.

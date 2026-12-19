@@ -25,6 +25,12 @@ test('public pages and favicon have headers, unknown paths 404, beta not indexed
     assert.ok(r.headers.get('content-security-policy'));
   }assert.equal((await fetch(base+'/server.js')).status,404);
 });
+test('support contact is present in all relevant public documents',async()=>{
+  for(const route of ['/contact','/privacy','/terms','/guidelines']){
+    const r=await fetch(base+route);const html=await r.text();assert.match(html,/href="mailto:info@stranzoo\.com"/);assert.equal(r.headers.get('x-robots-tag'),'noindex, nofollow');
+  }
+  assert.equal((await (await fetch(base+'/health')).json()).version,'1.1.1-beta');
+});
 test('country matching and synchronized game, private invites, duplicate messages, report evidence and block',async()=>{
   const a=await join(),b=await join();const [A,B]=await pair(a,b,'');
   assert.equal(A.peerCountry,'BD');assert.equal(B.peerCountry,null);assert.ok(A.online>=2);

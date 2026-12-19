@@ -96,7 +96,7 @@ const server=http.createServer(async(req,res)=>{
   res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'");
   if(process.env.RENDER)res.setHeader('Strict-Transport-Security','max-age=31536000');
   const url=req.url.split('?')[0];
-  if(req.method==='GET'&&url==='/health')return reply(res,200,{ok:true,version:'1.1.0-beta'});
+  if(req.method==='GET'&&url==='/health')return reply(res,200,{ok:true,version:'1.1.1-beta'});
   if(req.method==='GET'&&url==='/config')return reply(res,200,{betaInvite:!!BETA_CODE,reportStorage:reportStore.mode});
   if((req.method==='GET'||req.method==='HEAD')&&staticFiles[url]){
     const f=staticFiles[url];res.writeHead(200,{'Content-Type':f.mime});return res.end(req.method==='HEAD'?undefined:f.body);
