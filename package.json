@@ -1,1 +1,1 @@
-{"name":"stranzoo","version":"1.2.0-beta","private":true,"scripts":{"start":"node server.js","test":"node --test test.js"},"engines":{"node":"22.x"},"dependencies":{"pg":"8.23.1"}}
+{"name":"stranzoo","version":"1.3.0-beta","private":true,"scripts":{"start":"node server.js","test":"node --test test.js"},"engines":{"node":"22.x"},"dependencies":{"pg":"8.23.1"}}

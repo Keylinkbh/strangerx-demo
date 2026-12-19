@@ -1,5 +1,5 @@
 # STRANZOO — public launch gate
-Status: testing beta. Do not enable search indexing or advertise an unrestricted public launch until the gates below are satisfied.
+Status: invite-only testing beta. Do not enable search indexing or advertise an unrestricted public launch until the gates below are satisfied.
 
 ## Ready in this code
 - Original responsive brand, HTTPS-compatible host routing, country selection, text chat, private match codes and synchronized tic-tac-toe.
@@ -15,7 +15,7 @@ Status: testing beta. Do not enable search indexing or advertise an unrestricted
 - [ ] Review privacy/online-safety/legal duties for the operator and intended countries, including data transfers, lawful bases, retention, data subject rights, complaint channels and child safety. Publish accurate notices, operator information and working contact channels after review.
 - [ ] Test actual two-device connections Bahrain ↔ Bangladesh, intermittent connection and resume, private invites, duplicate messages, games, blocking, abuse reporting and moderation, accessibility and mobile layout.
 - [ ] Conduct load and independent security testing: abuse flooding, bypasses, session theft, rate limits, data restoration and incident response. Verify production secrets kept out of logs and public repository.
-- [ ] Establish hosting uptime/capacity targets. In-memory chat and bans are single-instance; restarts terminate sessions. Before scaling, design shared coordination and durable ban/decision storage.
+- [ ] Establish hosting uptime/capacity targets. In-memory chat and bans are single-instance; restarts terminate sessions. Before scaling, design shared coordination and durable session coordination, granular moderator accounts and auditable moderation decisions. Database-backed 24-hour browser restrictions require a stable secret and may be evaded by clearing device cookies.
 - [ ] Verify domain and brand rights as appropriate. Google Search Console and Bing ownership verified on 19 December 2026; preserve exact verification and email DNS records. Remove noindex only after go-live approval and sitemap/canonical verification.
 - [ ] Defer advertisements, analytics and AI until appropriate privacy/consent controls, vendor policies, safety and commercial eligibility are verified.
 
@@ -23,5 +23,5 @@ Status: testing beta. Do not enable search indexing or advertise an unrestricted
 1. Test source locally. Commit the verified files together to a staging branch, or upload verified Beta files to the existing test service branch. Preserve production secrets and domain DNS.
 2. Run npm test. Verify build/deploy status, HTTPS and /health version. Exercise synthetic chat, invite, game, report and feedback; verify actual admin authorization. Use no real sensitive chat in test evidence.
 3. If errors occur, deploy the last proven beta commit; avoid silently returning to an unsafe public launch. Preserve any real reports according to authorized retention.
-4. Keep beta noindex. Use random BETA_ACCESS_CODE (16+ characters) when limiting testers. Configure strong ADMIN_TOKEN and DEVICE_SECRET privately. Share beta code only with trusted adult testers. Device bans are best effort; clearing cookies or changing devices can evade them.
+4. Keep beta noindex. Use the required private random BETA_ACCESS_CODE (16+ characters) for beta chat; do not distribute it publicly. Configure strong ADMIN_TOKEN and DEVICE_SECRET privately. Share beta code only with trusted adult testers. Device bans are best effort; clearing cookies or changing devices can evade them.
 5. Roll out to a limited invited cohort, staffed moderation, then public launch only when each gate above is checked by the responsible operator.

@@ -42,10 +42,15 @@ function makePostgresStore(raw, keyHex, poolOverride) {
   const columns='id,created,priority,status,reviewed,payload';
   async function prune(now=Date.now(), client=pool) {
     await client.query('DELETE FROM moderation.reports WHERE created < $1',[now-TTL]);
+    await client.query('DELETE FROM moderation.device_bans WHERE expires_at <= $1',[now]);
   }
   return {
     mode:'postgres',
-    async check() { await pool.query('SELECT id FROM moderation.reports LIMIT 0'); },
+    async check() { await pool.query('SELECT id FROM moderation.reports LIMIT 0'); await pool.query('SELECT device_hash FROM moderation.device_bans LIMIT 0'); },
+    async activeBans(now=Date.now()) {
+      const result=await pool.query('SELECT device_hash,expires_at FROM moderation.device_bans WHERE expires_at > $1',[now]);
+      return result.rows.map(r=>[r.device_hash,Number(r.expires_at)]);
+    },
     prune,
     async add(record) {
       const rank=priority(record), payload=codec.seal(record,rank);
@@ -71,9 +76,18 @@ function makePostgresStore(raw, keyHex, poolOverride) {
       const r=await pool.query('SELECT '+columns+' FROM moderation.reports WHERE created >= $1 ORDER BY priority ASC, created DESC LIMIT 500',[Date.now()-TTL]);
       return r.rows.map(codec.open);
     },
-    async update(record) {
-      const r=await pool.query("UPDATE moderation.reports SET status=$2, reviewed=$3 WHERE id=$1 AND status='open' AND created >= $4",[record.id,record.status,record.reviewed,Date.now()-TTL]);
-      return r.rowCount===1;
+    async update(record, ban) {
+      const sql="UPDATE moderation.reports SET status=$2, reviewed=$3 WHERE id=$1 AND status='open' AND created >= $4";
+      const params=[record.id,record.status,record.reviewed,Date.now()-TTL];
+      if(!ban) return (await pool.query(sql,params)).rowCount===1;
+      const client=await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const updated=await client.query(sql,params);
+        if(updated.rowCount!==1){await client.query('ROLLBACK');return false;}
+        await client.query('INSERT INTO moderation.device_bans (device_hash,expires_at) VALUES ($1,$2) ON CONFLICT(device_hash) DO UPDATE SET expires_at=GREATEST(moderation.device_bans.expires_at,EXCLUDED.expires_at)',[ban.device,ban.expires]);
+        await client.query('COMMIT');return true;
+      }catch(err){try{await client.query('ROLLBACK');}catch{}throw err;}finally{client.release();}
     },
     close(){return pool.end();}
   };

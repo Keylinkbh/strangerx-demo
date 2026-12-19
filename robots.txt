@@ -1,2 +1,3 @@
 User-agent: *
-Disallow: /
+Allow: /
+# All live beta pages continue to send noindex, nofollow.

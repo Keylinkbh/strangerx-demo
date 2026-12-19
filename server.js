@@ -15,6 +15,14 @@ if(BETA_CODE&&BETA_CODE.length<16)throw Error('BETA_ACCESS_CODE must be at least
 if(process.env.DEVICE_SECRET&&process.env.DEVICE_SECRET.length<32)throw Error('DEVICE_SECRET must be at least 32 characters');
 const deviceKey=process.env.DEVICE_SECRET||crypto.randomBytes(32).toString('hex');
 const deviceJoins=new Map(), deviceBans=new Map();
+let bansLoaded=reportStore.mode!=='postgres',banLoad=null;
+async function loadBans(){
+  if(bansLoaded)return;
+  if(!banLoad)banLoad=(async()=>{try{await reportStore.check();for(const [device,expires] of await reportStore.activeBans())deviceBans.set(device,expires);bansLoaded=true;}finally{banLoad=null;}})();
+  return banLoad;
+}
+if(process.env.RENDER&&reportStore.mode==='postgres'&&!process.env.DEVICE_SECRET)throw Error('DEVICE_SECRET is required to enforce device restrictions across restarts');
+if(process.env.RENDER&&!BETA_CODE)throw Error('BETA_ACCESS_CODE is required while STRANZOO is in controlled beta');
 // Per-source throttling is limited to the connection address; behind a reverse proxy this may represent shared traffic.
 const failedAdmin=new Map();const networkKey=req=>hashDevice(String(req.socket.remoteAddress||'unknown'));
 const hashDevice=x=>crypto.createHmac('sha256',deviceKey).update(x).digest('hex');
@@ -96,7 +104,7 @@ const server=http.createServer(async(req,res)=>{
   res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'");
   if(process.env.RENDER)res.setHeader('Strict-Transport-Security','max-age=31536000');
   const url=req.url.split('?')[0];
-  if(req.method==='GET'&&url==='/health')return reply(res,200,{ok:true,version:'1.2.0-beta'});
+  if(req.method==='GET'&&url==='/health')return reply(res,200,{ok:true,version:'1.3.0-beta'});
   if(req.method==='GET'&&url==='/config')return reply(res,200,{betaInvite:!!BETA_CODE,reportStorage:reportStore.mode});
   if((req.method==='GET'||req.method==='HEAD')&&staticFiles[url]){
     const f=staticFiles[url];res.writeHead(200,{'Content-Type':f.mime});return res.end(req.method==='HEAD'?undefined:f.body);
@@ -124,9 +132,10 @@ const server=http.createServer(async(req,res)=>{
           if(!target)return reply(res,409,{error:'Target session is no longer active'});
         }
         const updated={...report,status:b.action,reviewed:Date.now()};
-        if(!await reportStore.update(updated))return reply(res,409,{error:'Report expired or already reviewed'});
+        const ban=target&&b.action==='ban-device-24h'?{device:target.device,expires:Date.now()+86400000}:null;
+        if(!await reportStore.update(updated,ban))return reply(res,409,{error:'Report expired or already reviewed'});
         if(target){
-          if(b.action==='ban-device-24h'){deviceBans.set(target.device,Date.now()+86400000);for(const user of users.values())if(user.device===target.device){user.banned=true;split(user,'moderation action');}}else{target.banned=true;split(target,'moderation action');}
+          if(b.action==='ban-device-24h'){deviceBans.set(target.device,ban.expires);for(const user of users.values())if(user.device===target.device){user.banned=true;split(user,'moderation action');}}else{target.banned=true;split(target,'moderation action');}
         }
         return reply(res,200,{ok:true});
       }
@@ -137,6 +146,7 @@ const server=http.createServer(async(req,res)=>{
       if(b.adult!==true||b.rules!==true)return reply(res,400,{error:'Confirm age and rules'});
       const feedbackOnly=b.purpose==='feedback';
       if(!feedbackOnly&&BETA_CODE&&!safe(b.betaCode,BETA_CODE))return reply(res,403,{error:'A valid beta access code is required'});
+      if(!feedbackOnly&&!bansLoaded){try{await loadBans();}catch{return reply(res,503,{error:'Safety controls are temporarily unavailable. Try later.'});}}
       const device=readDevice(req,res);if(deviceBans.has(device))return reply(res,403,{error:'Access temporarily blocked'});
       const attempts=deviceJoins.get(device)||[];if(deviceJoins.size>=2000&&!deviceJoins.has(device))return reply(res,429,{error:'Beta capacity reached; try later'});deviceJoins.set(device,attempts);
       if(!rate(attempts,60000,8)||!rate(joins,60000,100)||users.size>=MAX_USERS)return reply(res,429,{error:'Beta capacity reached; try later'});
@@ -219,7 +229,7 @@ setInterval(prune,5000).unref();
 server.requestTimeout=30000;server.headersTimeout=10000;
 // Never query Neon on match, game, chat polling or health checks. Let idle compute sleep.
 if(reportStore.mode==='postgres'){
-  Promise.resolve(reportStore.check()).then(()=>console.log('Moderation database connection verified')).catch(()=>console.error('Moderation database unavailable; report submissions will fail safely'));
+  loadBans().then(()=>console.log('Moderation database and active browser restrictions verified')).catch(()=>console.error('Moderation database unavailable; report submissions will fail safely'));
   setInterval(()=>reportStore.prune().catch(()=>console.error('Moderation database cleanup unavailable')),6*60*60*1000).unref();
 }
 server.listen(PORT,()=>console.log('STRANZOO beta listening on '+PORT));

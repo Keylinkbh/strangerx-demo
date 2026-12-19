@@ -29,7 +29,7 @@ test('support contact is present in all relevant public documents',async()=>{
   for(const route of ['/contact','/privacy','/terms','/guidelines']){
     const r=await fetch(base+route);const html=await r.text();assert.match(html,/href="mailto:info@stranzoo\.com"/);assert.equal(r.headers.get('x-robots-tag'),'noindex, nofollow');
   }
-  assert.equal((await (await fetch(base+'/health')).json()).version,'1.2.0-beta');
+  assert.equal((await (await fetch(base+'/health')).json()).version,'1.3.0-beta');
 });
 test('country matching and synchronized game, private invites, duplicate messages, report evidence and block',async()=>{
   const a=await join(),b=await join();const [A,B]=await pair(a,b,'');
@@ -112,4 +112,21 @@ test('encrypted payloads round-trip, reject tampering and invalid connection set
   assert.throws(()=>codec.open({...row,priority:0}));assert.throws(()=>encryption(crypto.randomBytes(32).toString('hex')).open(row));
   assert.throws(()=>encryption('short'));assert.throws(()=>postgresUrl('postgres://u:p@localhost/db'));
   assert.equal(new URL(postgresUrl('postgresql://user:password@example.neon.tech/db?sslmode=disable')).searchParams.get('sslmode'),'verify-full');
+});
+
+test('Postgres browser-ban transaction updates report and ban together; rejected review never creates a ban',async()=>{
+  const {makePostgresStore}=require('./postgres-store');const {randomBytes}=require('node:crypto');
+  const calls=[];let updated=1;
+  const key=randomBytes(32).toString('hex'),device=randomBytes(32).toString('hex'),record={id:randomBytes(10).toString('hex'),status:'ban-device-24h',reviewed:Date.now()},ban={device,expires:Date.now()+86400000};
+  let released=0;
+  const client={query:async(sql,params)=>{calls.push({sql,params});if(sql.startsWith('UPDATE'))return {rowCount:updated};return {rowCount:1};},release:()=>released++};
+  const pool={on(){},connect:async()=>client,query:async(sql,params)=>{calls.push({sql,params});if(sql.startsWith('SELECT device_hash,expires_at'))return {rows:[{device_hash:device,expires_at:String(ban.expires)}]};return {rows:[]};}};
+  const store=makePostgresStore('postgresql://tester:test@synthetic.neon.tech/test',key,pool);
+  assert.deepEqual(await store.activeBans(),[[device,ban.expires]]);
+  calls.length=0;assert.equal(await store.update(record,ban),true);
+  assert.deepEqual(calls.map(x=>x.sql.split(' ')[0]),['BEGIN','UPDATE','INSERT','COMMIT']);
+  assert.deepEqual(calls[2].params,[device,ban.expires]);assert.equal(released,1);
+  updated=0;calls.length=0;assert.equal(await store.update(record,ban),false);
+  assert.deepEqual(calls.map(x=>x.sql.split(' ')[0]),['BEGIN','UPDATE','ROLLBACK']);
+  assert.equal(released,2);
 });
