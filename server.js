@@ -9,7 +9,11 @@ const origins = new Set(['https://www.stranzoo.com','https://stranzoo.com','http
   'http://localhost:'+PORT,'http://127.0.0.1:'+PORT,process.env.ORIGIN,process.env.RENDER_EXTERNAL_URL].filter(Boolean));
 const {makeStore}=require('./report-store');
 const users = new Map(), reportStore = makeStore();
-const MAX_USERS = 500, ACTIVE = 35000, GRACE = 120000, EXPIRE = 300000;
+const access=require('./access-store').createAccessStore(reportStore.accessPool);
+const REQUIRE_PASS=!!process.env.RENDER||process.env.REQUIRE_ADULT_PASS==='1';
+if(process.env.RENDER&&reportStore.mode!=='postgres')throw Error('Persistent database required for controlled beta');
+const metrics={joins:0,matches:0,messages:0,filtered:0,reports:0,rateLimited:0};
+const MAX_USERS = 500, ACTIVE = 35000, GRACE = 180000, EXPIRE = 420000;
 const BETA_CODE=process.env.BETA_ACCESS_CODE||'';
 if(BETA_CODE&&BETA_CODE.length<16)throw Error('BETA_ACCESS_CODE must be at least 16 characters');
 if(process.env.DEVICE_SECRET&&process.env.DEVICE_SECRET.length<32)throw Error('DEVICE_SECRET must be at least 32 characters');
@@ -18,7 +22,7 @@ const deviceJoins=new Map(), deviceBans=new Map();
 let bansLoaded=reportStore.mode!=='postgres',banLoad=null;
 async function loadBans(){
   if(bansLoaded)return;
-  if(!banLoad)banLoad=(async()=>{try{await reportStore.check();for(const [device,expires] of await reportStore.activeBans())deviceBans.set(device,expires);bansLoaded=true;}finally{banLoad=null;}})();
+  if(!banLoad)banLoad=(async()=>{try{await reportStore.check();await access.check();for(const [device,expires] of await reportStore.activeBans())deviceBans.set(device,expires);bansLoaded=true;}finally{banLoad=null;}})();
   return banLoad;
 }
 if(process.env.RENDER&&reportStore.mode==='postgres'&&!process.env.DEVICE_SECRET)throw Error('DEVICE_SECRET is required to enforce device restrictions across restarts');
@@ -26,7 +30,7 @@ if(process.env.RENDER&&!BETA_CODE)throw Error('BETA_ACCESS_CODE is required whil
 // Per-source throttling is limited to the connection address; behind a reverse proxy this may represent shared traffic.
 const failedAdmin=new Map();const networkKey=req=>hashDevice(String(req.socket.remoteAddress||'unknown'));
 const hashDevice=x=>crypto.createHmac('sha256',deviceKey).update(x).digest('hex');
-function readDevice(req,res){const raw=String(req.headers.cookie||'').split(';').map(c=>c.trim()).find(c=>c.startsWith('sz_device='))?.slice(10);let device;const [value,signature]=(raw||'').split('.');if(/^[a-f0-9]{32}$/.test(value||'')&&safe(signature,hashDevice(value)))device=value;else{device=id(16);res.setHeader('Set-Cookie','sz_device='+device+'.'+hashDevice(device)+'; Path=/; Max-Age=86400; HttpOnly; SameSite=Strict'+(process.env.RENDER?'; Secure':''));}return hashDevice(device);}
+function readDevice(req,res){const raw=String(req.headers.cookie||'').split(';').map(c=>c.trim()).find(c=>c.startsWith('sz_device='))?.slice(10);let device;const [value,signature]=(raw||'').split('.');if(/^[a-f0-9]{32}$/.test(value||'')&&safe(signature,hashDevice(value)))device=value;else{device=id(16);}res.setHeader('Set-Cookie','sz_device='+device+'.'+hashDevice(device)+'; Path=/; Max-Age=86400; HttpOnly; SameSite=Strict'+(process.env.RENDER?'; Secure':''));return hashDevice(device);}
 const id = (n=32) => crypto.randomBytes(n).toString('hex');
 const active = u => Date.now()-u.last < ACTIVE;
 const paired = u => u.peer && users.get(u.peer);
@@ -34,7 +38,7 @@ const online = () => new Set([...users.values()].filter(u=>!u.banned&&Date.now()
 const safe = (a,b) => typeof a==='string' && typeof b==='string' && crypto.timingSafeEqual(crypto.createHash('sha256').update(a).digest(),crypto.createHash('sha256').update(b).digest());
 let joins=[];
 const staticFiles = Object.fromEntries([
-  ['/', 'index.html','text/html; charset=utf-8'], ['/app.js','app.js','application/javascript; charset=utf-8'],
+  ['/', 'index.html','text/html; charset=utf-8'], ['/app.js','app.js','application/javascript; charset=utf-8'], ['/locale.js','locale.js','application/javascript; charset=utf-8'],
   ['/style.css','style.css','text/css; charset=utf-8'], ['/favicon.png','favicon.png','image/png'],
   ['/privacy','privacy.html','text/html; charset=utf-8'], ['/terms','terms.html','text/html; charset=utf-8'],
   ['/guidelines','guidelines.html','text/html; charset=utf-8'], ['/contact','contact.html','text/html; charset=utf-8'],
@@ -70,11 +74,11 @@ function game(x){
   return {id:id(16),cells:Array(9).fill(''),x:x.publicId,turn:x.publicId,done:false,status:'X turn',messages:[]};
 }
 function match(u){
-  if(!u.queue||u.peer||u.banned||!active(u))return;
+  if(!u.queue||u.peer||u.banned||!active(u)||u.approval?.expires<=Date.now())return;
   for(const p of users.values()){
-    if(p===u||!p.queue||p.peer||p.banned||!active(p)||p.code!==u.code||p.block.has(u.publicId)||u.block.has(p.publicId)||p.skip===u.publicId||u.skip===p.publicId)continue;
+    if(p===u||p.approval?.expires<=Date.now()||!p.queue||p.peer||p.banned||!active(p)||p.code!==u.code||p.block.has(u.publicId)||u.block.has(p.publicId)||p.skip===u.publicId||u.skip===p.publicId)continue;
     if(!u.code&&((u.mode!=='global'&&u.mode!==p.country)||(p.mode!=='global'&&p.mode!==u.country)))continue;
-    u.peer=p.token;p.peer=u.token;u.queue=p.queue=false;u.room=p.room=game(u);
+    metrics.matches++;u.peer=p.token;p.peer=u.token;u.queue=p.queue=false;u.room=p.room=game(u);
     u.events=[];p.events=[];u.seen.clear();p.seen.clear();
     emit(u,{type:'matched',room:u.room.id});emit(p,{type:'matched',room:u.room.id});return;
   }
@@ -82,6 +86,7 @@ function match(u){
 function prune(){
   const now=Date.now();
   for(const [k,u] of users){
+    if(u.approval?.expires<=now&&!u.banned){u.banned=true;split(u,'approval expired');}
     if(u.peer&&now-u.last>GRACE)split(u,'connection expired');
     if(now-u.last>EXPIRE){flush(u);users.delete(k);}
   }
@@ -104,8 +109,8 @@ const server=http.createServer(async(req,res)=>{
   res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'");
   if(process.env.RENDER)res.setHeader('Strict-Transport-Security','max-age=31536000');
   const url=req.url.split('?')[0];
-  if(req.method==='GET'&&url==='/health')return reply(res,200,{ok:true,version:'1.3.0-beta'});
-  if(req.method==='GET'&&url==='/config')return reply(res,200,{betaInvite:!!BETA_CODE,reportStorage:reportStore.mode});
+  if(req.method==='GET'&&url==='/health')return reply(res,200,{ok:true,version:'1.4.0-beta'});
+  if(req.method==='GET'&&url==='/config')return reply(res,200,{betaInvite:!!BETA_CODE,adultPass:REQUIRE_PASS,reportStorage:reportStore.mode});
   if((req.method==='GET'||req.method==='HEAD')&&staticFiles[url]){
     const f=staticFiles[url];res.writeHead(200,{'Content-Type':f.mime});return res.end(req.method==='HEAD'?undefined:f.body);
   }
@@ -118,10 +123,21 @@ const server=http.createServer(async(req,res)=>{
     const b=JSON.parse(Buffer.concat(parts).toString()||'{}');
     if(!b||typeof b!=='object'||Array.isArray(b))return reply(res,400,{error:'Invalid request'});
     if(url.startsWith('/admin/')){
-      const secret=process.env.ADMIN_TOKEN;
-      if(!secret||secret.length<32||!safe(bearer(req),secret)){const k=networkKey(req), attempts=failedAdmin.get(k)||[];if(failedAdmin.size<2000||failedAdmin.has(k))failedAdmin.set(k,attempts);if(!rate(attempts,60000,12))return reply(res,429,{error:'Too many attempts'});return reply(res,403,{error:'Access denied'});}
+      const secret=process.env.ADMIN_TOKEN,k=networkKey(req),attempts=failedAdmin.get(k)||[];
+      const owner=!!secret&&secret.length>=32&&safe(bearer(req),secret);
+      if(!owner&&attempts.filter(t=>t>Date.now()-60000).length>=12)return reply(res,429,{error:'Too many attempts'});
+      const actor=owner?'owner':await access.authenticate(bearer(req));
+      if(!actor){if(failedAdmin.size<2000||failedAdmin.has(k)){failedAdmin.set(k,attempts);rate(attempts,60000,12);}return reply(res,403,{error:'Access denied'});}
       prune();
-      if(url==='/admin/list')return reply(res,200,{online:online(),waiting:[...users.values()].filter(u=>u.queue&&active(u)).length,storage:reportStore.mode,betaInvite:!!BETA_CODE,reports:await reportStore.list()});
+      if(url==='/admin/list'){const reports=await reportStore.list();return reply(res,200,{actor,owner,online:online(),waiting:[...users.values()].filter(u=>u.queue&&active(u)).length,storage:reportStore.mode,betaInvite:!!BETA_CODE,adultPass:REQUIRE_PASS,reports,stats:{...metrics,uptimeSeconds:Math.floor(process.uptime()),open:reports.filter(r=>r.status==='open').length,urgent:reports.filter(r=>r.status==='open'&&['suspected minor','threat'].includes(r.reason)).length,browserRestrictions:deviceBans.size}});}
+      if(url.startsWith('/admin/access/')){
+        if(!owner)return reply(res,403,{error:'Owner authorization required'});
+        if(url==='/admin/access/list')return reply(res,200,{passes:await access.listPasses(),moderators:await access.listMods()});
+        if(url==='/admin/access/issue'){if(b.confirmed!==true)return reply(res,400,{error:'Confirm the tester is a known adult first'});const pass=await access.issue();return reply(res,pass?200:429,pass||{error:'Pass capacity reached'});}
+        if(url==='/admin/access/revoke'){if(typeof b.reference!=='string'||!await access.revokePass(b.reference))return reply(res,404,{error:'Pass not found'});for(const u of users.values())if(u.approval?.reference===b.reference){u.banned=true;split(u,'approval revoked');}return reply(res,200,{ok:true});}
+        if(url==='/admin/access/moderator'){const mod=await access.createModerator(b.username);return reply(res,mod?200:409,mod||{error:'Choose an unused moderator username'});}
+        if(url==='/admin/access/revoke-moderator'){if(typeof b.username!=='string'||!await access.revokeMod(b.username))return reply(res,404,{error:'Moderator not found'});return reply(res,200,{ok:true});}
+      }
       if(url==='/admin/action'){
         const report=typeof b.id==='string'?await reportStore.get(b.id):null;if(!report)return reply(res,404,{error:'Report not found'});
         if(report.status!=='open')return reply(res,409,{error:'Report already reviewed'});
@@ -131,7 +147,7 @@ const server=http.createServer(async(req,res)=>{
           target=[...users.values()].find(u=>u.publicId===report.target);
           if(!target)return reply(res,409,{error:'Target session is no longer active'});
         }
-        const updated={...report,status:b.action,reviewed:Date.now()};
+        const updated={...report,status:b.action,reviewed:Date.now(),reviewedBy:actor};
         const ban=target&&b.action==='ban-device-24h'?{device:target.device,expires:Date.now()+86400000}:null;
         if(!await reportStore.update(updated,ban))return reply(res,409,{error:'Report expired or already reviewed'});
         if(target){
@@ -150,12 +166,16 @@ const server=http.createServer(async(req,res)=>{
       const device=readDevice(req,res);if(deviceBans.has(device))return reply(res,403,{error:'Access temporarily blocked'});
       const attempts=deviceJoins.get(device)||[];if(deviceJoins.size>=2000&&!deviceJoins.has(device))return reply(res,429,{error:'Beta capacity reached; try later'});deviceJoins.set(device,attempts);
       if(!rate(attempts,60000,8)||!rate(joins,60000,100)||users.size>=MAX_USERS)return reply(res,429,{error:'Beta capacity reached; try later'});
+      let approval=null;
+      if(!feedbackOnly&&REQUIRE_PASS){approval=await access.redeem(b.agePass,device);if(!approval)return reply(res,403,{error:'A valid personal adult beta pass is required'});}
+      if(approval)for(const [key,old] of users)if(old.approval?.reference===approval.reference){old.banned=true;split(old,'session replaced');users.delete(key);}
       const token=id();
-      users.set(token,{token,device,feedbackOnly,publicId:id(12),last:Date.now(),events:[],seq:0,block:new Set(),seen:new Set(),rate:[],messagesRate:[],reportRate:[],skip:null});
+      if(!feedbackOnly)metrics.joins++;
+      users.set(token,{token,device,feedbackOnly,approval,repeats:[],searchRate:[],publicId:id(12),last:Date.now(),events:[],seq:0,block:new Set(),seen:new Set(),rate:[],messagesRate:[],reportRate:[],skip:null});
       return reply(res,200,{id:token});
     }
     const u=users.get(bearer(req));
-    if(!u||u.banned||deviceBans.has(u.device)||Date.now()-u.last>EXPIRE)return reply(res,401,{error:'Session expired'});
+    if(!u||u.banned||u.approval?.expires<=Date.now()||deviceBans.has(u.device)||Date.now()-u.last>EXPIRE)return reply(res,401,{error:'Session expired'});
     if(u.feedbackOnly&&url!=='/feedback')return reply(res,403,{error:'Feedback session only'});
     if(!rate(u.rate,10000,50))return reply(res,429,{error:'Slow down'});
     u.last=Date.now();
@@ -172,6 +192,7 @@ const server=http.createServer(async(req,res)=>{
       return;
     }
     if(url==='/start'){
+      if(!rate(u.searchRate,30000,8)){metrics.rateLimited++;return reply(res,429,{error:'Too many searches. Wait a moment.'});}
       const code=typeof b.code==='string'?b.code.trim().toUpperCase():'';
       if(code&&!/^[A-Z0-9]{12,32}$/.test(code))return reply(res,400,{error:'Use a 12–32 character invite code'});
       u.skip=code?null:p?.publicId||u.skip;
@@ -195,7 +216,7 @@ const server=http.createServer(async(req,res)=>{
       const evidence=b.include===true?g.messages.slice(-12):[];
       const entry={kind:'abuse',reason:b.reason,reporter:u.publicId,target:p.publicId,evidence};
       u.block.add(p.publicId);split(u,'blocked');
-      const key=await addReport(entry);
+      const key=await addReport(entry);if(key)metrics.reports++;
       if(!key)return reply(res,503,{error:'User blocked, but report queue unavailable or full; use info@stranzoo.com if needed'});
       return reply(res,200,{ok:true,reference:key});
     }else if(url==='/block'){
@@ -205,7 +226,13 @@ const server=http.createServer(async(req,res)=>{
       if(!p||!g||b.room!==g.id)return reply(res,409,{error:'Chat changed; message not sent'});
       if(typeof b.text!=='string'||!b.text.trim()||b.text.length>500||typeof b.mid!=='string'||!/^[a-zA-Z0-9-]{8,80}$/.test(b.mid))return reply(res,400,{error:'Invalid message'});
       if(!u.seen.has(b.mid)){
-        if(!rate(u.messagesRate,10000,12))return reply(res,429,{error:'Message limit reached'});
+        if(!rate(u.messagesRate,10000,12)){metrics.rateLimited++;return reply(res,429,{error:'Message limit reached'});}
+        const normalized=b.text.normalize('NFKC').replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u206f]/g,'').toLowerCase();
+        if(/(?:https?:\s*\/\/|www\s*\.|[a-z0-9][a-z0-9.-]*\.(?:com|net|org|io|app|me|co|xyz|bd|bh)\b|[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}|(?:[0-9٠-٩۰-۹০-৯][\s().+-]*){8,})/iu.test(normalized)){metrics.filtered++;return reply(res,400,{error:'Links and contact details are not allowed in beta chat'});}
+        const digest=hashDevice(normalized.replace(/\s+/g,' ').trim()),now=Date.now();u.repeats=u.repeats.filter(x=>now-x.time<30000);
+        if(u.repeats.filter(x=>x.digest===digest).length>=3){metrics.filtered++;return reply(res,429,{error:'Repeated message blocked. Please slow down.'});}
+        u.repeats.push({digest,time:now});metrics.messages++;
+
         u.seen.add(b.mid);if(u.seen.size>200)u.seen.delete(u.seen.values().next().value);
         const message=b.text.trim();g.messages.push({sender:u.publicId,text:message});if(g.messages.length>12)g.messages.shift();
         emit(p,{type:'message',text:message,room:g.id});emit(u,{type:'sent',text:message,room:g.id});
@@ -230,6 +257,6 @@ server.requestTimeout=30000;server.headersTimeout=10000;
 // Never query Neon on match, game, chat polling or health checks. Let idle compute sleep.
 if(reportStore.mode==='postgres'){
   loadBans().then(()=>console.log('Moderation database and active browser restrictions verified')).catch(()=>console.error('Moderation database unavailable; report submissions will fail safely'));
-  setInterval(()=>reportStore.prune().catch(()=>console.error('Moderation database cleanup unavailable')),6*60*60*1000).unref();
+  setInterval(()=>Promise.all([reportStore.prune(),access.prune()]).catch(()=>console.error('Moderation database cleanup unavailable')),6*60*60*1000).unref();
 }
 server.listen(PORT,()=>console.log('STRANZOO beta listening on '+PORT));

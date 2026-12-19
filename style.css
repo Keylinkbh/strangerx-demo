@@ -4,3 +4,14 @@
 @media(max-width:350px){.orb{display:none}.brand{font-size:17px}}
 
 [hidden]{display:none!important}
+
+/* V1.4 accessibility, small screens, and right-to-left support. */
+#language{width:auto;min-width:90px;font-size:.85rem;min-height:44px}
+#network{padding:.65rem;border:1px solid var(--accent);border-radius:12px;font-size:.86rem}
+button,input,select{min-height:44px}
+#messages{overflow-wrap:anywhere}
+#messages p{unicode-bidi:plaintext}
+[dir=rtl] .row,[dir=rtl] header{direction:rtl}
+[dir=rtl] #messages .self{margin-inline-start:auto;margin-inline-end:0}
+[dir=rtl] #board{direction:ltr}
+@media(max-width:480px){header{flex-wrap:wrap;gap:8px}.brand{margin-inline-end:auto}header #online{order:4;width:100%;text-align:center}#language{max-width:108px}.hero{padding:18px}.hero h1{font-size:2rem}#chat input{min-width:0}#chat button{flex-shrink:0}section{min-width:0}.row{flex-wrap:wrap}input,select{font-size:16px}#messages{min-height:190px;max-height:45dvh}}

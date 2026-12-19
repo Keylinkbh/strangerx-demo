@@ -46,6 +46,7 @@ function makePostgresStore(raw, keyHex, poolOverride) {
   }
   return {
     mode:'postgres',
+    accessPool:pool,
     async check() { await pool.query('SELECT id FROM moderation.reports LIMIT 0'); await pool.query('SELECT device_hash FROM moderation.device_bans LIMIT 0'); },
     async activeBans(now=Date.now()) {
       const result=await pool.query('SELECT device_hash,expires_at FROM moderation.device_bans WHERE expires_at > $1',[now]);
@@ -77,8 +78,8 @@ function makePostgresStore(raw, keyHex, poolOverride) {
       return r.rows.map(codec.open);
     },
     async update(record, ban) {
-      const sql="UPDATE moderation.reports SET status=$2, reviewed=$3 WHERE id=$1 AND status='open' AND created >= $4";
-      const params=[record.id,record.status,record.reviewed,Date.now()-TTL];
+      const sql="UPDATE moderation.reports SET status=$2, reviewed=$3, payload=$5 WHERE id=$1 AND status='open' AND created >= $4";
+      const params=[record.id,record.status,record.reviewed,Date.now()-TTL,codec.seal(record,priority(record))];
       if(!ban) return (await pool.query(sql,params)).rowCount===1;
       const client=await pool.connect();
       try {

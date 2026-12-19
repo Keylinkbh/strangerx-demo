@@ -29,7 +29,7 @@ test('support contact is present in all relevant public documents',async()=>{
   for(const route of ['/contact','/privacy','/terms','/guidelines']){
     const r=await fetch(base+route);const html=await r.text();assert.match(html,/href="mailto:info@stranzoo\.com"/);assert.equal(r.headers.get('x-robots-tag'),'noindex, nofollow');
   }
-  assert.equal((await (await fetch(base+'/health')).json()).version,'1.3.0-beta');
+  assert.equal((await (await fetch(base+'/health')).json()).version,'1.4.0-beta');
 });
 test('country matching and synchronized game, private invites, duplicate messages, report evidence and block',async()=>{
   const a=await join(),b=await join();const [A,B]=await pair(a,b,'');
@@ -85,7 +85,7 @@ test('optional beta gate, feedback-only sessions, temporary device ban and admin
   };
   try{
     let ready=false;for(let i=0;i<60;i++){try{if((await fetch(url+'/health')).ok){ready=true;break;}}catch{}await new Promise(r=>setTimeout(r,50));}assert.ok(ready);
-    assert.deepEqual(await (await fetch(url+'/config')).json(),{betaInvite:true,reportStorage:'memory'});
+    assert.deepEqual(await (await fetch(url+'/config')).json(),{betaInvite:true,adultPass:false,reportStorage:'memory'});
     const consent={adult:true,rules:true};assert.equal((await send('join',consent)).status,403);
     assert.equal((await send('join',{...consent,betaCode:'wrong'})).status,403);
     const feedback=await send('join',{...consent,purpose:'feedback'});assert.equal(feedback.status,200);
@@ -117,7 +117,7 @@ test('encrypted payloads round-trip, reject tampering and invalid connection set
 test('Postgres browser-ban transaction updates report and ban together; rejected review never creates a ban',async()=>{
   const {makePostgresStore}=require('./postgres-store');const {randomBytes}=require('node:crypto');
   const calls=[];let updated=1;
-  const key=randomBytes(32).toString('hex'),device=randomBytes(32).toString('hex'),record={id:randomBytes(10).toString('hex'),status:'ban-device-24h',reviewed:Date.now()},ban={device,expires:Date.now()+86400000};
+  const key=randomBytes(32).toString('hex'),device=randomBytes(32).toString('hex'),record={id:randomBytes(10).toString('hex'),created:Date.now(),kind:'abuse',reason:'harassment',status:'ban-device-24h',reviewed:Date.now()},ban={device,expires:Date.now()+86400000};
   let released=0;
   const client={query:async(sql,params)=>{calls.push({sql,params});if(sql.startsWith('UPDATE'))return {rowCount:updated};return {rowCount:1};},release:()=>released++};
   const pool={on(){},connect:async()=>client,query:async(sql,params)=>{calls.push({sql,params});if(sql.startsWith('SELECT device_hash,expires_at'))return {rows:[{device_hash:device,expires_at:String(ban.expires)}]};return {rows:[]};}};
@@ -129,4 +129,37 @@ test('Postgres browser-ban transaction updates report and ban together; rejected
   updated=0;calls.length=0;assert.equal(await store.update(record,ban),false);
   assert.deepEqual(calls.map(x=>x.sql.split(' ')[0]),['BEGIN','UPDATE','ROLLBACK']);
   assert.equal(released,2);
+});
+
+test('adult pass gate, one browser, owner-only access administration, individual moderator revocation, spam filtering and stats',async()=>{
+  const port=31236,url='http://127.0.0.1:'+port,code='private-test-code-only-abcdef';
+  const proc=spawn(process.execPath,['server.js'],{env:{...process.env,DATABASE_URL:'',REPORT_STORE_PATH:'',PORT:String(port),BETA_ACCESS_CODE:code,REQUIRE_ADULT_PASS:'1',ADMIN_TOKEN:secret},stdio:['ignore','pipe','inherit']});
+  const send=async(route,b={},token='',cookie='')=>{
+    const r=await fetch(url+'/'+route,{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://www.stranzoo.com',Authorization:'Bearer '+token,Cookie:cookie},body:JSON.stringify(b)});
+    return {status:r.status,cookie:r.headers.get('set-cookie')?.split(';')[0],...await r.json()};
+  };
+  try{for(let i=0;i<60;i++){try{if((await fetch(url+'/health')).ok)break;}catch{}await new Promise(r=>setTimeout(r,50));}
+    const consent={adult:true,rules:true,betaCode:code};assert.equal((await send('join',consent)).status,403);
+    assert.equal((await send('admin/access/issue',{},secret)).status,400);
+    const passA=await send('admin/access/issue',{confirmed:true},secret),passB=await send('admin/access/issue',{confirmed:true},secret);assert.equal(passA.status,200);
+    const a=await send('join',{...consent,agePass:passA.token}),b=await send('join',{...consent,agePass:passB.token});assert.equal(a.status,200);assert.equal(b.status,200);
+    assert.equal((await send('join',{...consent,agePass:passA.token})).status,403);
+    await send('start',{},a.id);await send('start',{},b.id);const state=await send('poll',{ack:0},a.id);assert.ok(state.paired);
+    for(const [i,t] of ['https://example.com','user@example.com','Call ১২৩৪৫৬৭৮৯','hello','hello','hello','hello'].entries()){const result=await send('message',{room:state.room,text:t,mid:'testmsg-'+i},a.id);assert.equal(result.status,i<3?400:i===6?429:200);}
+    const report=await send('report',{room:state.room,reason:'scam or spam'},b.id);assert.equal(report.status,200);
+    const mod=await send('admin/access/moderator',{username:'test-mod'},secret);assert.equal(mod.status,200);
+    const queue=await send('admin/list',{},mod.token);assert.equal(queue.actor,'test-mod');assert.equal(queue.owner,false);assert.equal(queue.stats.filtered,4);assert.equal(queue.stats.messages,3);
+    assert.equal((await send('admin/access/list',{},mod.token)).status,403);
+    assert.equal((await send('admin/access/issue',{confirmed:true},mod.token)).status,403);
+    assert.equal((await send('admin/action',{id:report.reference,action:'resolve'},mod.token)).status,200);
+    assert.equal((await send('admin/list',{},secret)).reports.find(r=>r.id===report.reference).reviewedBy,'test-mod');
+    assert.equal((await send('admin/access/revoke-moderator',{username:'test-mod'},secret)).status,200);
+    assert.equal((await send('admin/list',{},mod.token)).status,403);
+    assert.equal((await send('admin/access/revoke',{reference:passA.reference},secret)).status,200);
+    assert.equal((await send('poll',{ack:0},a.id)).status,401);
+    assert.equal((await send('join',{...consent,agePass:passA.token},'',a.cookie)).status,403);
+    const again=await send('join',{...consent,agePass:passB.token},'',b.cookie);assert.equal(again.status,200);
+    assert.equal((await send('poll',{ack:0},b.id)).status,401);
+    const list=await send('admin/access/list',{},secret);assert.ok(list.passes.every(p=>!p.token&&!p.token_hash&&!p.device_hash));assert.ok(list.moderators.every(m=>!m.token&&!m.token_hash));
+  }finally{proc.kill();}
 });
