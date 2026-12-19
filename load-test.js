@@ -6,7 +6,7 @@ const {performance}=require('node:perf_hooks');
 const {randomUUID}=require('node:crypto');
 const PORT=31371, base='http://127.0.0.1:'+PORT, secret='load-test-only-admin-token-0123456789', beta='load-test-only-beta-code-0123456789';
 const count=80;const latencies=[];
-const child=spawn(process.execPath,['server.js'],{env:{...process.env,PORT:String(PORT),DATABASE_URL:'',REPORT_STORE_PATH:'',ADMIN_TOKEN:secret,BETA_ACCESS_CODE:beta,DEVICE_SECRET:'load-test-only-device-secret-0123456789'},stdio:['ignore','ignore','inherit']});
+const child=spawn(process.execPath,['server.js'],{env:{...process.env,PORT:String(PORT),DATABASE_URL:'',REPORT_STORE_PATH:'',ADMIN_TOKEN:secret,BETA_ACCESS_CODE:beta,CHAT_ACCESS_MODE:'invite',DEVICE_SECRET:'load-test-only-device-secret-0123456789'},stdio:['ignore','ignore','inherit']});
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
 async function post(route,b={},token=''){
   const r=await fetch(base+'/'+route,{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://www.stranzoo.com',Authorization:'Bearer '+token},body:JSON.stringify(b),signal:AbortSignal.timeout(20000)});

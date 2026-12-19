@@ -1,4 +1,7 @@
-# STRANZOO 1.4.0-beta
+## Current access mode (V1.4.1)
+Direct 18+ chat access is enabled by default, without beta codes or passes. Age and rules consent still required, but age is self-declared. Existing secret values and moderator roles are unchanged. To restore the restricted entry gate, set CHAT_ACCESS_MODE=invite on Render and redeploy. No search indexing or advertising is enabled. Historical release instructions below describe earlier versions.
+
+# STRANZOO 1.4.1
 
 Independent 18+ anonymous text chat and tic-tac-toe platform. This update is a testing beta, not a production-ready release.
 

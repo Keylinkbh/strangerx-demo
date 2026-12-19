@@ -10,11 +10,13 @@ const origins = new Set(['https://www.stranzoo.com','https://stranzoo.com','http
 const {makeStore}=require('./report-store');
 const users = new Map(), reportStore = makeStore();
 const access=require('./access-store').createAccessStore(reportStore.accessPool);
-const REQUIRE_PASS=!!process.env.RENDER||process.env.REQUIRE_ADULT_PASS==='1';
-if(process.env.RENDER&&reportStore.mode!=='postgres')throw Error('Persistent database required for controlled beta');
+// Direct adult access is the default. Set CHAT_ACCESS_MODE=invite to restore private access.
+const INVITE_ONLY=process.env.CHAT_ACCESS_MODE==='invite';
+const REQUIRE_PASS=INVITE_ONLY&&(!!process.env.RENDER||process.env.REQUIRE_ADULT_PASS==='1');
+if(process.env.RENDER&&reportStore.mode!=='postgres')throw Error('Persistent moderation database required for hosted chat');
 const metrics={joins:0,matches:0,messages:0,filtered:0,reports:0,rateLimited:0};
 const MAX_USERS = 500, ACTIVE = 35000, GRACE = 180000, EXPIRE = 420000;
-const BETA_CODE=process.env.BETA_ACCESS_CODE||'';
+const BETA_CODE=INVITE_ONLY?(process.env.BETA_ACCESS_CODE||''):'';
 if(BETA_CODE&&BETA_CODE.length<16)throw Error('BETA_ACCESS_CODE must be at least 16 characters');
 if(process.env.DEVICE_SECRET&&process.env.DEVICE_SECRET.length<32)throw Error('DEVICE_SECRET must be at least 32 characters');
 const deviceKey=process.env.DEVICE_SECRET||crypto.randomBytes(32).toString('hex');
@@ -26,7 +28,7 @@ async function loadBans(){
   return banLoad;
 }
 if(process.env.RENDER&&reportStore.mode==='postgres'&&!process.env.DEVICE_SECRET)throw Error('DEVICE_SECRET is required to enforce device restrictions across restarts');
-if(process.env.RENDER&&!BETA_CODE)throw Error('BETA_ACCESS_CODE is required while STRANZOO is in controlled beta');
+if(INVITE_ONLY&&!BETA_CODE)throw Error('BETA_ACCESS_CODE is required in restricted access mode');
 // Per-source throttling is limited to the connection address; behind a reverse proxy this may represent shared traffic.
 const failedAdmin=new Map();const networkKey=req=>hashDevice(String(req.socket.remoteAddress||'unknown'));
 const hashDevice=x=>crypto.createHmac('sha256',deviceKey).update(x).digest('hex');
@@ -109,7 +111,7 @@ const server=http.createServer(async(req,res)=>{
   res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'");
   if(process.env.RENDER)res.setHeader('Strict-Transport-Security','max-age=31536000');
   const url=req.url.split('?')[0];
-  if(req.method==='GET'&&url==='/health')return reply(res,200,{ok:true,version:'1.4.0-beta'});
+  if(req.method==='GET'&&url==='/health')return reply(res,200,{ok:true,version:'1.4.1'});
   if(req.method==='GET'&&url==='/config')return reply(res,200,{betaInvite:!!BETA_CODE,adultPass:REQUIRE_PASS,reportStorage:reportStore.mode});
   if((req.method==='GET'||req.method==='HEAD')&&staticFiles[url]){
     const f=staticFiles[url];res.writeHead(200,{'Content-Type':f.mime});return res.end(req.method==='HEAD'?undefined:f.body);
@@ -161,13 +163,13 @@ const server=http.createServer(async(req,res)=>{
       prune();
       if(b.adult!==true||b.rules!==true)return reply(res,400,{error:'Confirm age and rules'});
       const feedbackOnly=b.purpose==='feedback';
-      if(!feedbackOnly&&BETA_CODE&&!safe(b.betaCode,BETA_CODE))return reply(res,403,{error:'A valid beta access code is required'});
+      if(!feedbackOnly&&BETA_CODE&&!safe(b.betaCode,BETA_CODE))return reply(res,403,{error:'A valid restricted-access code is required'});
       if(!feedbackOnly&&!bansLoaded){try{await loadBans();}catch{return reply(res,503,{error:'Safety controls are temporarily unavailable. Try later.'});}}
       const device=readDevice(req,res);if(deviceBans.has(device))return reply(res,403,{error:'Access temporarily blocked'});
-      const attempts=deviceJoins.get(device)||[];if(deviceJoins.size>=2000&&!deviceJoins.has(device))return reply(res,429,{error:'Beta capacity reached; try later'});deviceJoins.set(device,attempts);
-      if(!rate(attempts,60000,8)||!rate(joins,60000,100)||users.size>=MAX_USERS)return reply(res,429,{error:'Beta capacity reached; try later'});
+      const attempts=deviceJoins.get(device)||[];if(deviceJoins.size>=2000&&!deviceJoins.has(device))return reply(res,429,{error:'Chat capacity reached; try later'});deviceJoins.set(device,attempts);
+      if(!rate(attempts,60000,8)||!rate(joins,60000,100)||users.size>=MAX_USERS)return reply(res,429,{error:'Chat capacity reached; try later'});
       let approval=null;
-      if(!feedbackOnly&&REQUIRE_PASS){approval=await access.redeem(b.agePass,device);if(!approval)return reply(res,403,{error:'A valid personal adult beta pass is required'});}
+      if(!feedbackOnly&&REQUIRE_PASS){approval=await access.redeem(b.agePass,device);if(!approval)return reply(res,403,{error:'A valid personal access pass is required'});}
       if(approval)for(const [key,old] of users)if(old.approval?.reference===approval.reference){old.banned=true;split(old,'session replaced');users.delete(key);}
       const token=id();
       if(!feedbackOnly)metrics.joins++;
@@ -228,7 +230,7 @@ const server=http.createServer(async(req,res)=>{
       if(!u.seen.has(b.mid)){
         if(!rate(u.messagesRate,10000,12)){metrics.rateLimited++;return reply(res,429,{error:'Message limit reached'});}
         const normalized=b.text.normalize('NFKC').replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u206f]/g,'').toLowerCase();
-        if(/(?:https?:\s*\/\/|www\s*\.|[a-z0-9][a-z0-9.-]*\.(?:com|net|org|io|app|me|co|xyz|bd|bh)\b|[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}|(?:[0-9٠-٩۰-۹০-৯][\s().+-]*){8,})/iu.test(normalized)){metrics.filtered++;return reply(res,400,{error:'Links and contact details are not allowed in beta chat'});}
+        if(/(?:https?:\s*\/\/|www\s*\.|[a-z0-9][a-z0-9.-]*\.(?:com|net|org|io|app|me|co|xyz|bd|bh)\b|[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}|(?:[0-9٠-٩۰-۹০-৯][\s().+-]*){8,})/iu.test(normalized)){metrics.filtered++;return reply(res,400,{error:'Links and contact details are not allowed in chat'});}
         const digest=hashDevice(normalized.replace(/\s+/g,' ').trim()),now=Date.now();u.repeats=u.repeats.filter(x=>now-x.time<30000);
         if(u.repeats.filter(x=>x.digest===digest).length>=3){metrics.filtered++;return reply(res,429,{error:'Repeated message blocked. Please slow down.'});}
         u.repeats.push({digest,time:now});metrics.messages++;

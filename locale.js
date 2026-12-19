@@ -6,12 +6,12 @@ const phrases={
 "New connections.":["علاقات جديدة.","নতুন পরিচয়।"],
 "Discover someone new, anywhere in the world.":["تعرّف على أشخاص جدد من حول العالم.","বিশ্বের যেকোনো প্রান্তে নতুন মানুষের সাথে পরিচিত হোন।"],
 "MEET · CHAT · PLAY":["تعارف · دردشة · العب","পরিচয় · চ্যাট · খেলা"],
-"18+ invite-only testing beta":["نسخة تجريبية خاصة للبالغين 18+ بالدعوة","১৮+ আমন্ত্রণভিত্তিক পরীক্ষামূলক সংস্করণ"],
+"Adults only · 18+":["للبالغين فقط · 18+","শুধু প্রাপ্তবয়স্কদের জন্য · ১৮+"],
 "· Text only. No account required. Do not share personal information. Chats are not end-to-end encrypted.":[" · نص فقط. لا حاجة لحساب. لا تشارك معلومات شخصية. المحادثات ليست مشفرة من طرف إلى طرف."," · শুধু টেক্সট। অ্যাকাউন্ট প্রয়োজন নেই। ব্যক্তিগত তথ্য শেয়ার করবেন না। চ্যাট প্রান্ত-থেকে-প্রান্ত এনক্রিপ্টেড নয়।"],
 "Find your match":["اعثر على شريك للدردشة","কথোপকথনের সঙ্গী খুঁজুন"],
-"Beta access code (approved adult testers only)":["رمز الدخول التجريبي (للبالغين المعتمدين فقط)","বেটা অ্যাক্সেস কোড (অনুমোদিত প্রাপ্তবয়স্ক পরীক্ষক)"],
-"Private beta access code":["رمز الدخول الخاص","ব্যক্তিগত বেটা কোড"],
-"Personal adult beta pass":["تصريح تجريبي شخصي للبالغين","ব্যক্তিগত প্রাপ্তবয়স্ক বেটা পাস"],
+"Restricted access code":["رمز الدخول التجريبي (للبالغين المعتمدين فقط)","বেটা অ্যাক্সেস কোড (অনুমোদিত প্রাপ্তবয়স্ক পরীক্ষক)"],
+"Private access code":["رمز الدخول الخاص","ব্যক্তিগত বেটা কোড"],
+"Personal adult access pass":["تصريح تجريبي شخصي للبالغين","ব্যক্তিগত প্রাপ্তবয়স্ক বেটা পাস"],
 "Request a pass from the operator":["اطلب تصريحاً من المشغّل","পরিচালকের কাছে পাস চান"],
 "I am 18 or older.":["عمري 18 عاماً أو أكثر.","আমার বয়স ১৮ বছর বা তার বেশি।"],
 "I agree to the":["أوافق على","আমি সম্মত"],
@@ -57,14 +57,14 @@ const phrases={
 "Privacy":["الخصوصية","গোপনীয়তা"],"Terms":["الشروط","শর্তাবলি"],"Safety":["السلامة","নিরাপত্তা"],"Contact":["اتصل بنا","যোগাযোগ"],
 "Country selection is self-reported. If a chat makes you uncomfortable, leave and block.":["يختار المستخدمون بلدهم بأنفسهم. إذا شعرت بعدم الارتياح، غادر واحظر.","দেশ ব্যবহারকারী নিজে নির্বাচন করেন। অস্বস্তি হলে চ্যাট ছেড়ে ব্লক করুন।"],
 "Report and block":["إبلاغ وحظر","রিপোর্ট ও ব্লক করুন"],
-"Your chat will end and the current session will be blocked. Reports are temporary during beta.":["ستنتهي المحادثة وستُحظر الجلسة الحالية. البلاغات مؤقتة أثناء الاختبار.","চ্যাট শেষ হবে এবং বর্তমান সেশন ব্লক হবে। বেটায় রিপোর্ট সাময়িক।"],
+"Your chat will end and the current session will be blocked. Reports are available to moderators for a limited time.":["ستنتهي المحادثة وستُحظر الجلسة الحالية. البلاغات مؤقتة أثناء الاختبار.","চ্যাট শেষ হবে এবং বর্তমান সেশন ব্লক হবে। বেটায় রিপোর্ট সাময়িক।"],
 "Reason":["السبب","কারণ"],"Harassment":["مضايقة","হয়রানি"],"Sexual content":["محتوى جنسي","যৌন বিষয়বস্তু"],"Suspected minor":["اشتباه بوجود قاصر","অপ্রাপ্তবয়স্ক সন্দেহ"],"Threat or violence":["تهديد أو عنف","হুমকি বা সহিংসতা"],"Scam or spam":["احتيال أو رسائل مزعجة","প্রতারণা বা স্প্যাম"],"Other":["أخرى","অন্যান্য"],
 "Include up to 12 recent messages as evidence for moderators.":["أرفق حتى 12 رسالة حديثة كدليل للمشرفين.","মডারেটরের প্রমাণের জন্য সর্বোচ্চ ১২টি সাম্প্রতিক বার্তা দিন।"],
 "Cancel":["إلغاء","বাতিল"],"Submit & block":["إرسال وحظر","জমা ও ব্লক"],
 "active":["نشط","সক্রিয়"],
 "Confirm age and accept the rules first.":["أكّد عمرك ووافق على القواعد أولاً.","আগে বয়স নিশ্চিত করুন ও নিয়ম মেনে নিন।"],
-"A valid personal adult beta pass is required":["يلزم تصريح تجريبي شخصي صالح للبالغين","বৈধ ব্যক্তিগত প্রাপ্তবয়স্ক বেটা পাস প্রয়োজন"],
-"A valid beta access code is required":["يلزم رمز دخول تجريبي صالح","বৈধ বেটা অ্যাক্সেস কোড প্রয়োজন"]
+"A valid personal access pass is required":["يلزم تصريح تجريبي شخصي صالح للبالغين","বৈধ ব্যক্তিগত প্রাপ্তবয়স্ক বেটা পাস প্রয়োজন"],
+"A valid restricted-access code is required":["يلزم رمز دخول تجريبي صالح","বৈধ বেটা অ্যাক্সেস কোড প্রয়োজন"]
 };
 const original=new WeakMap();let lang=localStorage.getItem('szLang')||'en';if(!['en','ar','bn'].includes(lang))lang='en';
 window.tr=function(value){if(lang==='en')return value;const str=String(value),key=str.trim();const t=phrases[key]?.[lang==='ar'?0:1];if(t)return str.replace(key,t);if(str.startsWith('Connected · '))return tr('Connected')+' · '+str.slice(12);return value;};

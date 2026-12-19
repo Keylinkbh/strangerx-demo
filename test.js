@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const {spawn}=require('node:child_process');
 const PORT=31234, base='http://127.0.0.1:'+PORT, secret='test-only-key-not-for-deployment-123456789';
 let child;
-before(async()=>{ child=spawn(process.execPath,['server.js'],{env:{...process.env,DATABASE_URL:'',REPORT_STORE_PATH:'',PORT:String(PORT),ADMIN_TOKEN:secret},stdio:['ignore','pipe','inherit']});
+before(async()=>{ child=spawn(process.execPath,['server.js'],{env:{...process.env,DATABASE_URL:'',REPORT_STORE_PATH:'',PORT:String(PORT),ADMIN_TOKEN:secret,CHAT_ACCESS_MODE:'public',BETA_ACCESS_CODE:'legacy-code-not-required-1234',REQUIRE_ADULT_PASS:'1'},stdio:['ignore','pipe','inherit']});
   for(let i=0;i<60;i++){try{if((await fetch(base+'/health')).ok)return;}catch{}await new Promise(r=>setTimeout(r,50));}throw Error('Service did not start');
 });
 after(()=>child?.kill());
@@ -14,7 +14,8 @@ const pair=async(a,b,code='STRANZOO_TEST'.replace('_','0'))=>{
   assert.equal((await post('start',{country:'BD',mode:'BH',code,visible:true},b)).status,200);
   const A=await post('poll',{ack:0},a);const B=await post('poll',{ack:0},b);assert.equal(A.paired,true);assert.equal(B.paired,true);assert.equal(A.room,B.room);return [A,B];
 };
-test('both custom origins and demo accepted; foreign origin and missing consent rejected',async()=>{
+test('direct adult entry ignores legacy access secrets and personal passes, custom origins only, consent required',async()=>{
+  assert.deepEqual(await (await fetch(base+'/config')).json(),{betaInvite:false,adultPass:false,reportStorage:'memory'});
   for(const o of ['https://www.stranzoo.com','https://stranzoo.com','https://strangerx-demo.onrender.com'])await join(o);
   assert.equal((await post('join',{adult:true,rules:true},'','https://evil.invalid')).status,403);
   assert.equal((await post('join',{adult:true})).status,400);
@@ -29,7 +30,7 @@ test('support contact is present in all relevant public documents',async()=>{
   for(const route of ['/contact','/privacy','/terms','/guidelines']){
     const r=await fetch(base+route);const html=await r.text();assert.match(html,/href="mailto:info@stranzoo\.com"/);assert.equal(r.headers.get('x-robots-tag'),'noindex, nofollow');
   }
-  assert.equal((await (await fetch(base+'/health')).json()).version,'1.4.0-beta');
+  assert.equal((await (await fetch(base+'/health')).json()).version,'1.4.1');
 });
 test('country matching and synchronized game, private invites, duplicate messages, report evidence and block',async()=>{
   const a=await join(),b=await join();const [A,B]=await pair(a,b,'');
@@ -78,7 +79,7 @@ test('report storage persists across reopen, reserves abuse capacity, prioritize
 
 test('optional beta gate, feedback-only sessions, temporary device ban and admin throttling',async()=>{
   const port=31235, url='http://127.0.0.1:'+port, code='private-test-code-only-abcdef';
-  const proc=spawn(process.execPath,['server.js'],{env:{...process.env,DATABASE_URL:'',REPORT_STORE_PATH:'',PORT:String(port),BETA_ACCESS_CODE:code,ADMIN_TOKEN:secret},stdio:['ignore','pipe','inherit']});
+  const proc=spawn(process.execPath,['server.js'],{env:{...process.env,DATABASE_URL:'',REPORT_STORE_PATH:'',PORT:String(port),BETA_ACCESS_CODE:code,CHAT_ACCESS_MODE:'invite',ADMIN_TOKEN:secret},stdio:['ignore','pipe','inherit']});
   const send=async(route,b={},token='',cookie='')=>{
     const r=await fetch(url+'/'+route,{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://www.stranzoo.com',Authorization:'Bearer '+token,Cookie:cookie},body:JSON.stringify(b)});
     return {status:r.status,cookie:r.headers.get('set-cookie')?.split(';')[0],...await r.json()};
@@ -133,7 +134,7 @@ test('Postgres browser-ban transaction updates report and ban together; rejected
 
 test('adult pass gate, one browser, owner-only access administration, individual moderator revocation, spam filtering and stats',async()=>{
   const port=31236,url='http://127.0.0.1:'+port,code='private-test-code-only-abcdef';
-  const proc=spawn(process.execPath,['server.js'],{env:{...process.env,DATABASE_URL:'',REPORT_STORE_PATH:'',PORT:String(port),BETA_ACCESS_CODE:code,REQUIRE_ADULT_PASS:'1',ADMIN_TOKEN:secret},stdio:['ignore','pipe','inherit']});
+  const proc=spawn(process.execPath,['server.js'],{env:{...process.env,DATABASE_URL:'',REPORT_STORE_PATH:'',PORT:String(port),BETA_ACCESS_CODE:code,CHAT_ACCESS_MODE:'invite',REQUIRE_ADULT_PASS:'1',ADMIN_TOKEN:secret},stdio:['ignore','pipe','inherit']});
   const send=async(route,b={},token='',cookie='')=>{
     const r=await fetch(url+'/'+route,{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://www.stranzoo.com',Authorization:'Bearer '+token,Cookie:cookie},body:JSON.stringify(b)});
     return {status:r.status,cookie:r.headers.get('set-cookie')?.split(';')[0],...await r.json()};

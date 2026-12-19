@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 let token=sessionStorage.getItem('szToken')||'',ack=Number(sessionStorage.getItem('szAck'))||0;
-fetch('/config',{cache:'no-store'}).then(r=>r.json()).then(config=>{$('betaAccess').hidden=!config.betaInvite;$('adultAccess').hidden=!config.adultPass;}).catch(()=>{$('betaAccess').hidden=false;$('adultAccess').hidden=false;});
+fetch('/config',{cache:'no-store'}).then(r=>r.json()).then(config=>{$('betaAccess').hidden=!config.betaInvite;$('adultAccess').hidden=!config.adultPass;}).catch(()=>{$('betaAccess').hidden=true;$('adultAccess').hidden=true;});
 let room=null,connected=false,running=false,busy=false,chatBusy=false,attempt=0,paired=false,waiting=false,pending=null;
 const status=t=>{$('status').dataset.raw=t;$('status').textContent=window.tr(t);};
 function network(t=''){$('network').hidden=!t;$('network').dataset.raw=t;$('network').textContent=window.tr(t);}
@@ -39,7 +39,7 @@ $('copy').onclick=async()=>{try{if(!$('code').value)throw Error('Generate a code
 $('start').onclick=async()=>{
   if(busy)return;busy=true;controls();
   try{await join();clearChat();room=null;paired=connected=false;waiting=true;status('Looking for a match…');const payload={mode:$('mode').value,country:$('country').value,visible:$('visible').checked,code:$('code').value};
-    try{await api('start',payload);}catch(e){if(e.code!==401)throw e;clearSession();throw Error('Session ended. Enter your beta codes again.');}
+    try{await api('start',payload);}catch(e){if(e.code!==401)throw e;clearSession();throw Error('Session ended. Start chat again.');}
     poll();
   }catch(e){if(!paired)waiting=false;status(e.message);}finally{busy=false;controls();}
 };
