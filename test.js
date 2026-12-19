@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const {spawn}=require('node:child_process');
 const PORT=31234, base='http://127.0.0.1:'+PORT, secret='test-only-key-not-for-deployment-123456789';
 let child;
-before(async()=>{ child=spawn(process.execPath,['server.js'],{env:{...process.env,PORT:String(PORT),ADMIN_TOKEN:secret},stdio:['ignore','pipe','inherit']});
+before(async()=>{ child=spawn(process.execPath,['server.js'],{env:{...process.env,DATABASE_URL:'',REPORT_STORE_PATH:'',PORT:String(PORT),ADMIN_TOKEN:secret},stdio:['ignore','pipe','inherit']});
   for(let i=0;i<60;i++){try{if((await fetch(base+'/health')).ok)return;}catch{}await new Promise(r=>setTimeout(r,50));}throw Error('Service did not start');
 });
 after(()=>child?.kill());
@@ -29,7 +29,7 @@ test('support contact is present in all relevant public documents',async()=>{
   for(const route of ['/contact','/privacy','/terms','/guidelines']){
     const r=await fetch(base+route);const html=await r.text();assert.match(html,/href="mailto:info@stranzoo\.com"/);assert.equal(r.headers.get('x-robots-tag'),'noindex, nofollow');
   }
-  assert.equal((await (await fetch(base+'/health')).json()).version,'1.1.1-beta');
+  assert.equal((await (await fetch(base+'/health')).json()).version,'1.2.0-beta');
 });
 test('country matching and synchronized game, private invites, duplicate messages, report evidence and block',async()=>{
   const a=await join(),b=await join();const [A,B]=await pair(a,b,'');
@@ -64,21 +64,21 @@ test('report storage persists across reopen, reserves abuse capacity, prioritize
   const {makeStore,TTL}=require('./report-store');const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sz-test-'));let db;
   try {
-    assert.throws(()=>makeStore('relative.sqlite'));assert.throws(()=>makeStore(path.join(__dirname,'never.sqlite')));
+    assert.throws(()=>makeStore('relative.sqlite',''));assert.throws(()=>makeStore(path.join(__dirname,'never.sqlite'),''));
     const file=path.join(dir,'reports.sqlite');
-    db=makeStore(file);assert.equal(db.mode,'file');
+    db=makeStore(file,'');assert.equal(db.mode,'file');
     for(let i=0;i<100;i++)assert.equal(db.add({id:'feedback-'+i,created:Date.now(),kind:'feedback',reason:'contact request',status:'open'}),true);
     assert.equal(db.add({id:'overflow',created:Date.now(),kind:'feedback'}),false);
     assert.equal(db.add({id:'urgent',created:Date.now(),kind:'abuse',reason:'threat',status:'open'}),true);
     assert.equal(db.list()[0].id,'urgent');const urgent=db.get('urgent');urgent.status='resolve';urgent.reviewed=Date.now();db.update(urgent);
-    db.close();db=makeStore(file);assert.equal(db.get('urgent').status,'resolve');assert.equal(db.list().length,101);
+    db.close();db=makeStore(file,'');assert.equal(db.get('urgent').status,'resolve');assert.equal(db.list().length,101);
     db.prune(Date.now()+TTL+1000);assert.equal(db.list().length,0);
   } finally{db?.close();fs.rmSync(dir,{recursive:true,force:true});}
 });
 
 test('optional beta gate, feedback-only sessions, temporary device ban and admin throttling',async()=>{
   const port=31235, url='http://127.0.0.1:'+port, code='private-test-code-only-abcdef';
-  const proc=spawn(process.execPath,['server.js'],{env:{...process.env,PORT:String(port),BETA_ACCESS_CODE:code,ADMIN_TOKEN:secret},stdio:['ignore','pipe','inherit']});
+  const proc=spawn(process.execPath,['server.js'],{env:{...process.env,DATABASE_URL:'',REPORT_STORE_PATH:'',PORT:String(port),BETA_ACCESS_CODE:code,ADMIN_TOKEN:secret},stdio:['ignore','pipe','inherit']});
   const send=async(route,b={},token='',cookie='')=>{
     const r=await fetch(url+'/'+route,{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://www.stranzoo.com',Authorization:'Bearer '+token,Cookie:cookie},body:JSON.stringify(b)});
     return {status:r.status,cookie:r.headers.get('set-cookie')?.split(';')[0],...await r.json()};
@@ -100,4 +100,16 @@ test('optional beta gate, feedback-only sessions, temporary device ban and admin
     assert.equal((await send('admin/action',{id:report.reference,action:'ban-device-24h'},secret)).status,200);
     assert.equal((await send('join',{...consent,betaCode:code},'',b.cookie)).status,403);
   } finally{proc.kill();}
+});
+
+test('encrypted payloads round-trip, reject tampering and invalid connection settings',()=>{
+  const {encryption,postgresUrl}=require('./postgres-store');
+  const crypto=require('node:crypto'),key=crypto.randomBytes(32).toString('hex');
+  const codec=encryption(key),r={id:'0123456789abcdef0123',created:Date.now(),status:'open',reason:'harassment',kind:'abuse',evidence:[{sender:'test',text:'synthetic evidence'}]};
+  const payload=codec.seal(r,1);assert.notEqual(payload,codec.seal(r,1));assert.ok(!payload.includes('synthetic evidence'));
+  const row={id:r.id,created:String(r.created),priority:1,status:'open',reviewed:null,payload};
+  assert.deepEqual(codec.open(row),r);
+  assert.throws(()=>codec.open({...row,priority:0}));assert.throws(()=>encryption(crypto.randomBytes(32).toString('hex')).open(row));
+  assert.throws(()=>encryption('short'));assert.throws(()=>postgresUrl('postgres://u:p@localhost/db'));
+  assert.equal(new URL(postgresUrl('postgresql://user:password@example.neon.tech/db?sslmode=disable')).searchParams.get('sslmode'),'verify-full');
 });

@@ -77,14 +77,14 @@ function prune(){
     if(u.peer&&now-u.last>GRACE)split(u,'connection expired');
     if(now-u.last>EXPIRE){flush(u);users.delete(k);}
   }
-  try{reportStore.prune(now);}catch{console.error('Report store pruning unavailable');}
+  if(reportStore.mode!=='postgres'){try{reportStore.prune(now);}catch{console.error('Report store pruning unavailable');}}
   for(const [k,v] of deviceJoins)if(!v.length||now-v[v.length-1]>60000)deviceJoins.delete(k);
   for(const [k,v] of failedAdmin)if(!v.length||now-v[v.length-1]>60000)failedAdmin.delete(k);
   for(const [k,v] of deviceBans)if(now>=v)deviceBans.delete(k);
 }
 const reportReasons=new Set(['harassment','sexual content','suspected minor','threat','scam or spam','other']);
-function addReport(entry){
-  const key=id(10);try{return reportStore.add({id:key,created:Date.now(),status:'open',...entry})?key:null;}catch{console.error('Report store write unavailable');return null;}
+async function addReport(entry){
+  const key=id(10);try{return await reportStore.add({id:key,created:Date.now(),status:'open',...entry})?key:null;}catch{console.error('Report store write unavailable');return null;}
 }
 function bearer(req){return req.headers.authorization?.startsWith('Bearer ')?req.headers.authorization.slice(7):'';}
 const rate=(list,ms,cap)=> {const cutoff=Date.now()-ms;while(list.length&&list[0]<cutoff)list.shift();if(list.length>=cap)return false;list.push(Date.now());return true;};
@@ -96,7 +96,7 @@ const server=http.createServer(async(req,res)=>{
   res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'");
   if(process.env.RENDER)res.setHeader('Strict-Transport-Security','max-age=31536000');
   const url=req.url.split('?')[0];
-  if(req.method==='GET'&&url==='/health')return reply(res,200,{ok:true,version:'1.1.1-beta'});
+  if(req.method==='GET'&&url==='/health')return reply(res,200,{ok:true,version:'1.2.0-beta'});
   if(req.method==='GET'&&url==='/config')return reply(res,200,{betaInvite:!!BETA_CODE,reportStorage:reportStore.mode});
   if((req.method==='GET'||req.method==='HEAD')&&staticFiles[url]){
     const f=staticFiles[url];res.writeHead(200,{'Content-Type':f.mime});return res.end(req.method==='HEAD'?undefined:f.body);
@@ -113,17 +113,22 @@ const server=http.createServer(async(req,res)=>{
       const secret=process.env.ADMIN_TOKEN;
       if(!secret||secret.length<32||!safe(bearer(req),secret)){const k=networkKey(req), attempts=failedAdmin.get(k)||[];if(failedAdmin.size<2000||failedAdmin.has(k))failedAdmin.set(k,attempts);if(!rate(attempts,60000,12))return reply(res,429,{error:'Too many attempts'});return reply(res,403,{error:'Access denied'});}
       prune();
-      if(url==='/admin/list')return reply(res,200,{online:online(),waiting:[...users.values()].filter(u=>u.queue&&active(u)).length,storage:reportStore.mode,betaInvite:!!BETA_CODE,reports:reportStore.list()});
+      if(url==='/admin/list')return reply(res,200,{online:online(),waiting:[...users.values()].filter(u=>u.queue&&active(u)).length,storage:reportStore.mode,betaInvite:!!BETA_CODE,reports:await reportStore.list()});
       if(url==='/admin/action'){
-        const report=typeof b.id==='string'?reportStore.get(b.id):null;if(!report)return reply(res,404,{error:'Report not found'});
+        const report=typeof b.id==='string'?await reportStore.get(b.id):null;if(!report)return reply(res,404,{error:'Report not found'});
         if(report.status!=='open')return reply(res,409,{error:'Report already reviewed'});
         if(!['resolve','dismiss','ban-session','ban-device-24h'].includes(b.action))return reply(res,400,{error:'Invalid action'});
+        let target=null;
         if(b.action==='ban-session'||b.action==='ban-device-24h'){
-          const target=[...users.values()].find(u=>u.publicId===report.target);
+          target=[...users.values()].find(u=>u.publicId===report.target);
           if(!target)return reply(res,409,{error:'Target session is no longer active'});
+        }
+        const updated={...report,status:b.action,reviewed:Date.now()};
+        if(!await reportStore.update(updated))return reply(res,409,{error:'Report expired or already reviewed'});
+        if(target){
           if(b.action==='ban-device-24h'){deviceBans.set(target.device,Date.now()+86400000);for(const user of users.values())if(user.device===target.device){user.banned=true;split(user,'moderation action');}}else{target.banned=true;split(target,'moderation action');}
         }
-        report.status=b.action;report.reviewed=Date.now();reportStore.update(report);return reply(res,200,{ok:true});
+        return reply(res,200,{ok:true});
       }
       return reply(res,404,{error:'Not found'});
     }
@@ -170,17 +175,18 @@ const server=http.createServer(async(req,res)=>{
       if(typeof b.text!=='string'||!b.text.trim()||b.text.length>1000)return reply(res,400,{error:'Enter a message of 1–1000 characters'});
       if(!rate(u.reportRate,60000,3))return reply(res,429,{error:'Too many reports'});
       const category=['bug','privacy','safety','other'].includes(b.category)?b.category:'other';
-      const key=addReport({kind:'feedback',category,text:b.text.trim(),reason:'contact request',reporter:u.publicId});
-      if(!key)return reply(res,503,{error:'Feedback queue full, try later'});
+      const key=await addReport({kind:'feedback',category,text:b.text.trim(),reason:'contact request',reporter:u.publicId});
+      if(!key)return reply(res,503,{error:'Feedback queue unavailable or full; use info@stranzoo.com if needed'});
       return reply(res,200,{ok:true,reference:key});
     }else if(url==='/report'){
       if(!p||!g||b.room!==g.id)return reply(res,409,{error:'No current match'});
       if(!reportReasons.has(b.reason))return reply(res,400,{error:'Choose a reason'});
       if(!rate(u.reportRate,60000,3))return reply(res,429,{error:'Too many reports'});
       const evidence=b.include===true?g.messages.slice(-12):[];
-      const key=addReport({kind:'abuse',reason:b.reason,reporter:u.publicId,target:p.publicId,evidence});
+      const entry={kind:'abuse',reason:b.reason,reporter:u.publicId,target:p.publicId,evidence};
       u.block.add(p.publicId);split(u,'blocked');
-      if(!key)return reply(res,503,{error:'User blocked, but report queue full'});
+      const key=await addReport(entry);
+      if(!key)return reply(res,503,{error:'User blocked, but report queue unavailable or full; use info@stranzoo.com if needed'});
       return reply(res,200,{ok:true,reference:key});
     }else if(url==='/block'){
       if(!p||!g||b.room!==g.id)return reply(res,409,{error:'No current match'});
@@ -211,4 +217,9 @@ const server=http.createServer(async(req,res)=>{
 });
 setInterval(prune,5000).unref();
 server.requestTimeout=30000;server.headersTimeout=10000;
+// Never query Neon on match, game, chat polling or health checks. Let idle compute sleep.
+if(reportStore.mode==='postgres'){
+  Promise.resolve(reportStore.check()).then(()=>console.log('Moderation database connection verified')).catch(()=>console.error('Moderation database unavailable; report submissions will fail safely'));
+  setInterval(()=>reportStore.prune().catch(()=>console.error('Moderation database cleanup unavailable')),6*60*60*1000).unref();
+}
 server.listen(PORT,()=>console.log('STRANZOO beta listening on '+PORT));

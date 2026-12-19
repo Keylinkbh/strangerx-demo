@@ -5,10 +5,10 @@ Status: testing beta. Do not enable search indexing or advertise an unrestricted
 - Original responsive brand, HTTPS-compatible host routing, country selection, text chat, private match codes and synchronized tic-tac-toe.
 - Session isolation, bounded queues, request/message size limits, grant-free secure token generation, origin allowlist, CSP, no embedded tracking.
 - Explicit report/block, protected operator queue, priority review, temporary device restrictions, optional private beta gate.
-- Beta privacy, terms, guidelines and categorized contact form. Report retention in beta is up to 24 hours by design and may be shorter with volatile hosting.
+- Beta privacy, terms, guidelines and categorized contact form. Beta reports are visible for up to 24 hours; database cleanup occurs on queue use or periodically while awake, with possible delays while asleep and provider recovery history.
 
 ## Infrastructure / operations gates
-- [ ] Establish durable restricted report and support storage with backup/retention and restore test. Free Render compute has an ephemeral filesystem, including when using SQLite there. A persistent mount or suitable external managed database is required. Do not store reports in public GitHub.
+- [ ] Verify persistent encrypted PostgreSQL report/feedback storage in live beta, test backup/restore and encryption-key recovery, review retention and data transfer, confirm plan limits/availability and have an operator validate the console. Free Render compute has an ephemeral filesystem; never store reports in public GitHub.
 - [ ] Confirm email delivery in both directions and establish a monitored support, privacy and abuse inbox at info@stranzoo.com; the Hostinger trial expires 18 January 2027. The contact form remains a temporary queue, not a mailbox.
 - [ ] Designate the actual operator and moderation team; document response times, escalation, appeals, handling threats and suspected minors, evidence access and deletion. Check urgent reports first. Never promise unstaffed 24/7 review.
 - [ ] Establish applicable age assurance; a self-declared 18+ checkbox does not establish age. Configure geographic access limits where appropriate until regional assessment is complete.

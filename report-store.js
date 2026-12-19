@@ -5,7 +5,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const TTL = 86400000, LIMIT = 500;
 const priority = r => r.reason === 'suspected minor' || r.reason === 'threat' ? 0 : r.kind === 'abuse' ? 1 : 2;
-function makeStore(file=process.env.REPORT_STORE_PATH) {
+function makeStore(file=process.env.REPORT_STORE_PATH, databaseUrl=process.env.DATABASE_URL) {
+  if(databaseUrl) {
+    if(file)throw Error("Choose either DATABASE_URL or REPORT_STORE_PATH, not both");
+    return require("./postgres-store").makePostgresStore(databaseUrl,process.env.REPORT_ENCRYPTION_KEY);
+  }
   let db=null;
   const mem=new Map();
   if(file) {
@@ -26,6 +30,7 @@ function makeStore(file=process.env.REPORT_STORE_PATH) {
   }
   return {
     mode:db?'file':'memory',
+    check(){return true;},
     prune,
     add(record) {
       prune();
@@ -41,15 +46,15 @@ function makeStore(file=process.env.REPORT_STORE_PATH) {
       else mem.set(record.id,record);
       return true;
     },
-    get(key) {prune();return db?JSON.parse(db.prepare('SELECT data FROM reports WHERE id=?').get(key)?.data||'null'):mem.get(key)||null;},
+    get(key) {prune();return db?JSON.parse(db.prepare('SELECT data FROM reports WHERE id=?').get(key)?.data||'null'):structuredClone(mem.get(key)||null);},
     list() {
       prune();
       const rows=db?db.prepare('SELECT data FROM reports ORDER BY priority ASC, created DESC LIMIT 500').all().map(r=>JSON.parse(r.data)):[...mem.values()];
       return rows.sort((a,b)=>priority(a)-priority(b)||b.created-a.created);
     },
     update(record) {
-      if(db)db.prepare('UPDATE reports SET data=? WHERE id=?').run(JSON.stringify(record),record.id);
-      else mem.set(record.id,record);
+      if(db)return Number(db.prepare("UPDATE reports SET data=? WHERE id=? AND json_extract(data,'$.status')='open' AND created >= ?").run(JSON.stringify(record),record.id,Date.now()-TTL).changes)===1;
+      else {const current=mem.get(record.id);if(!current||current.status!=='open')return false;mem.set(record.id,structuredClone(record));return true;}
     },
     close(){db?.close();}
   };
