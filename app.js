@@ -1,6 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 let token=sessionStorage.getItem('szToken')||'',ack=Number(sessionStorage.getItem('szAck'))||0;
+fetch('/config',{cache:'no-store'}).then(r=>r.json()).then(config=>{$('betaAccess').hidden=!config.betaInvite;}).catch(()=>{$('betaAccess').hidden=false;});
 let room=null,connected=false,running=false,busy=false,chatBusy=false,attempt=0,paired=false,waiting=false,pending=null;
 const status=t=>$('status').textContent=t;
 function clearSession(){token='';ack=0;room=null;connected=paired=waiting=false;pending=null;sessionStorage.removeItem('szToken');sessionStorage.removeItem('szAck');controls();}
@@ -11,7 +12,7 @@ async function api(path,data={}){
 }
 async function join(){
   if(!$('adult').checked||!$('rules').checked)throw Error('Confirm age and accept the rules first.');
-  if(!token){token=(await api('join',{adult:true,rules:true})).id;ack=0;sessionStorage.setItem('szToken',token);sessionStorage.setItem('szAck','0');}
+  if(!token){token=(await api('join',{adult:true,rules:true,betaCode:$('betaCode').value})).id;ack=0;sessionStorage.setItem('szToken',token);sessionStorage.setItem('szAck','0');$('betaCode').value='';}
 }
 function controls(){
   $('start').textContent=paired?'Next stranger':waiting?'Restart search':'Start chat';$('start').disabled=busy;
@@ -29,7 +30,7 @@ function board(cells=[],enabled=false){
   for(let i=0;i<9;i++){const b=document.createElement('button');b.textContent=cells[i]||'·';b.setAttribute('aria-label','Square '+(i+1)+(cells[i]?' '+cells[i]:' empty'));b.disabled=!enabled||!!cells[i];b.onclick=()=>perform('move',{cell:i,room});el.append(b);}
 }
 async function perform(action,data){
-  if(busy)return;busy=true;controls();try{await api(action,data);if(action==='block')$('safetyStatus').textContent='Current session blocked.';if(action==='leave'||action==='block'||action==='report'){connected=paired=waiting=false;room=null;clearChat();board();}}
+  if(busy)return;busy=true;controls();try{await api(action,data);if(action==='block')$('safetyStatus').textContent='Current session blocked. This does not prevent a new browser session.';if(action==='leave'||action==='block'||action==='report'){connected=paired=waiting=false;room=null;clearChat();board();}}
   catch(e){status(e.message);if(e.code===401)clearSession();}finally{busy=false;controls();}
 }
 $('invite').onclick=()=>{$('code').value=Array.from(crypto.getRandomValues(new Uint8Array(12)),n=>n.toString(16).padStart(2,'0')).join('').toUpperCase();};

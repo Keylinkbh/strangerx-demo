@@ -1,0 +1,27 @@
+# STRANZOO — public launch gate
+Status: testing beta. Do not enable search indexing or advertise an unrestricted public launch until the gates below are satisfied.
+
+## Ready in this code
+- Original responsive brand, HTTPS-compatible host routing, country selection, text chat, private match codes and synchronized tic-tac-toe.
+- Session isolation, bounded queues, request/message size limits, grant-free secure token generation, origin allowlist, CSP, no embedded tracking.
+- Explicit report/block, protected operator queue, priority review, temporary device restrictions, optional private beta gate.
+- Beta privacy, terms, guidelines and categorized contact form. Report retention in beta is up to 24 hours by design and may be shorter with volatile hosting.
+
+## Infrastructure / operations gates
+- [ ] Establish durable restricted report and support storage with backup/retention and restore test. Free Render compute has an ephemeral filesystem, including when using SQLite there. A persistent mount or suitable external managed database is required. Do not store reports in public GitHub.
+- [ ] Establish real, monitored abuse, support, and privacy contacts; confirm message delivery in both directions. The contact form is not a mailbox and needs a staffed queue.
+- [ ] Designate the actual operator and moderation team; document response times, escalation, appeals, handling threats and suspected minors, evidence access and deletion. Check urgent reports first. Never promise unstaffed 24/7 review.
+- [ ] Establish applicable age assurance; a self-declared 18+ checkbox does not establish age. Configure geographic access limits where appropriate until regional assessment is complete.
+- [ ] Review privacy/online-safety/legal duties for the operator and intended countries, including data transfers, lawful bases, retention, data subject rights, complaint channels and child safety. Publish accurate notices, operator information and working contact channels after review.
+- [ ] Test actual two-device connections Bahrain ↔ Bangladesh, intermittent connection and resume, private invites, duplicate messages, games, blocking, abuse reporting and moderation, accessibility and mobile layout.
+- [ ] Conduct load and independent security testing: abuse flooding, bypasses, session theft, rate limits, data restoration and incident response. Verify production secrets kept out of logs and public repository.
+- [ ] Establish hosting uptime/capacity targets. In-memory chat and bans are single-instance; restarts terminate sessions. Before scaling, design shared coordination and durable ban/decision storage.
+- [ ] Verify domain and brand rights as appropriate. Complete Google Search Console and Bing ownership verification using exact records and preserve email DNS. Remove noindex only after go-live approval and sitemap/canonical verification.
+- [ ] Defer advertisements, analytics and AI until appropriate privacy/consent controls, vendor policies, safety and commercial eligibility are verified.
+
+## Release and rollback
+1. Test source locally. Commit the verified files together to a staging branch, or upload verified Beta files to the existing test service branch. Preserve production secrets and domain DNS.
+2. Run npm test. Verify build/deploy status, HTTPS and /health version. Exercise synthetic chat, invite, game, report and feedback; verify actual admin authorization. Use no real sensitive chat in test evidence.
+3. If errors occur, deploy the last proven beta commit; avoid silently returning to an unsafe public launch. Preserve any real reports according to authorized retention.
+4. Keep beta noindex. Use random BETA_ACCESS_CODE (16+ characters) when limiting testers. Configure strong ADMIN_TOKEN and DEVICE_SECRET privately. Share beta code only with trusted adult testers. Device bans are best effort; clearing cookies or changing devices can evade them.
+5. Roll out to a limited invited cohort, staffed moderation, then public launch only when each gate above is checked by the responsible operator.

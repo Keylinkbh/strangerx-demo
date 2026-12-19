@@ -53,3 +53,45 @@ test('admin authorization and contact queue',async()=>{
   const q=await post('admin/list',{},secret);assert.ok(q.reports.find(x=>x.id===r.reference));
   assert.equal((await post('admin/action',{id:r.reference,action:'resolve'},secret)).status,200);
 });
+
+test('report storage persists across reopen, reserves abuse capacity, prioritizes threats and expires records',()=>{
+  const {makeStore,TTL}=require('./report-store');const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sz-test-'));let db;
+  try {
+    assert.throws(()=>makeStore('relative.sqlite'));assert.throws(()=>makeStore(path.join(__dirname,'never.sqlite')));
+    const file=path.join(dir,'reports.sqlite');
+    db=makeStore(file);assert.equal(db.mode,'file');
+    for(let i=0;i<100;i++)assert.equal(db.add({id:'feedback-'+i,created:Date.now(),kind:'feedback',reason:'contact request',status:'open'}),true);
+    assert.equal(db.add({id:'overflow',created:Date.now(),kind:'feedback'}),false);
+    assert.equal(db.add({id:'urgent',created:Date.now(),kind:'abuse',reason:'threat',status:'open'}),true);
+    assert.equal(db.list()[0].id,'urgent');const urgent=db.get('urgent');urgent.status='resolve';urgent.reviewed=Date.now();db.update(urgent);
+    db.close();db=makeStore(file);assert.equal(db.get('urgent').status,'resolve');assert.equal(db.list().length,101);
+    db.prune(Date.now()+TTL+1000);assert.equal(db.list().length,0);
+  } finally{db?.close();fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+test('optional beta gate, feedback-only sessions, temporary device ban and admin throttling',async()=>{
+  const port=31235, url='http://127.0.0.1:'+port, code='private-test-code-only-abcdef';
+  const proc=spawn(process.execPath,['server.js'],{env:{...process.env,PORT:String(port),BETA_ACCESS_CODE:code,ADMIN_TOKEN:secret},stdio:['ignore','pipe','inherit']});
+  const send=async(route,b={},token='',cookie='')=>{
+    const r=await fetch(url+'/'+route,{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://www.stranzoo.com',Authorization:'Bearer '+token,Cookie:cookie},body:JSON.stringify(b)});
+    return {status:r.status,cookie:r.headers.get('set-cookie')?.split(';')[0],...await r.json()};
+  };
+  try{
+    let ready=false;for(let i=0;i<60;i++){try{if((await fetch(url+'/health')).ok){ready=true;break;}}catch{}await new Promise(r=>setTimeout(r,50));}assert.ok(ready);
+    assert.deepEqual(await (await fetch(url+'/config')).json(),{betaInvite:true,reportStorage:'memory'});
+    const consent={adult:true,rules:true};assert.equal((await send('join',consent)).status,403);
+    assert.equal((await send('join',{...consent,betaCode:'wrong'})).status,403);
+    const feedback=await send('join',{...consent,purpose:'feedback'});assert.equal(feedback.status,200);
+    assert.equal((await send('start',{},feedback.id)).status,403);
+    assert.equal((await send('feedback',{text:'test',category:'privacy'},feedback.id)).status,200);
+    const a=await send('join',{...consent,betaCode:code}),b=await send('join',{...consent,betaCode:code});assert.equal(a.status,200);assert.equal(b.status,200);assert.ok(b.cookie);
+    await send('start',{},a.id);await send('start',{},b.id);const state=await send('poll',{ack:0},a.id);assert.ok(state.paired);
+    const report=await send('report',{room:state.room,reason:'suspected minor'},a.id);assert.equal(report.status,200);
+    for(let i=0;i<12;i++)assert.equal((await send('admin/list',{},'incorrect')).status,403);
+    assert.equal((await send('admin/list',{},'incorrect')).status,429);
+    const q=await send('admin/list',{},secret);assert.equal(q.status,200);assert.equal(q.reports[0].id,report.reference);
+    assert.equal((await send('admin/action',{id:report.reference,action:'ban-device-24h'},secret)).status,200);
+    assert.equal((await send('join',{...consent,betaCode:code},'',b.cookie)).status,403);
+  } finally{proc.kill();}
+});

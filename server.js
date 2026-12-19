@@ -7,15 +7,24 @@ const path = require('node:path');
 const PORT = Number(process.env.PORT || 3000);
 const origins = new Set(['https://www.stranzoo.com','https://stranzoo.com','https://strangerx-demo.onrender.com',
   'http://localhost:'+PORT,'http://127.0.0.1:'+PORT,process.env.ORIGIN,process.env.RENDER_EXTERNAL_URL].filter(Boolean));
-const users = new Map(), reports = new Map();
+const {makeStore}=require('./report-store');
+const users = new Map(), reportStore = makeStore();
 const MAX_USERS = 500, ACTIVE = 35000, GRACE = 120000, EXPIRE = 300000;
-const REPORT_TTL = 86400000, MAX_REPORTS = 500;
+const BETA_CODE=process.env.BETA_ACCESS_CODE||'';
+if(BETA_CODE&&BETA_CODE.length<16)throw Error('BETA_ACCESS_CODE must be at least 16 characters');
+if(process.env.DEVICE_SECRET&&process.env.DEVICE_SECRET.length<32)throw Error('DEVICE_SECRET must be at least 32 characters');
+const deviceKey=process.env.DEVICE_SECRET||crypto.randomBytes(32).toString('hex');
+const deviceJoins=new Map(), deviceBans=new Map();
+// Per-source throttling is limited to the connection address; behind a reverse proxy this may represent shared traffic.
+const failedAdmin=new Map();const networkKey=req=>hashDevice(String(req.socket.remoteAddress||'unknown'));
+const hashDevice=x=>crypto.createHmac('sha256',deviceKey).update(x).digest('hex');
+function readDevice(req,res){const raw=String(req.headers.cookie||'').split(';').map(c=>c.trim()).find(c=>c.startsWith('sz_device='))?.slice(10);let device;const [value,signature]=(raw||'').split('.');if(/^[a-f0-9]{32}$/.test(value||'')&&safe(signature,hashDevice(value)))device=value;else{device=id(16);res.setHeader('Set-Cookie','sz_device='+device+'.'+hashDevice(device)+'; Path=/; Max-Age=86400; HttpOnly; SameSite=Strict'+(process.env.RENDER?'; Secure':''));}return hashDevice(device);}
 const id = (n=32) => crypto.randomBytes(n).toString('hex');
 const active = u => Date.now()-u.last < ACTIVE;
 const paired = u => u.peer && users.get(u.peer);
-const online = () => [...users.values()].filter(u=>!u.banned&&Date.now()-(u.lastPresence||0)<ACTIVE).length;
+const online = () => new Set([...users.values()].filter(u=>!u.banned&&Date.now()-(u.lastPresence||0)<ACTIVE).map(u=>u.device)).size;
 const safe = (a,b) => typeof a==='string' && typeof b==='string' && crypto.timingSafeEqual(crypto.createHash('sha256').update(a).digest(),crypto.createHash('sha256').update(b).digest());
-let joins=[], adminAttempts=[];
+let joins=[];
 const staticFiles = Object.fromEntries([
   ['/', 'index.html','text/html; charset=utf-8'], ['/app.js','app.js','application/javascript; charset=utf-8'],
   ['/style.css','style.css','text/css; charset=utf-8'], ['/favicon.png','favicon.png','image/png'],
@@ -68,12 +77,14 @@ function prune(){
     if(u.peer&&now-u.last>GRACE)split(u,'connection expired');
     if(now-u.last>EXPIRE){flush(u);users.delete(k);}
   }
-  for(const [k,r] of reports)if(now-r.created>REPORT_TTL)reports.delete(k);
+  try{reportStore.prune(now);}catch{console.error('Report store pruning unavailable');}
+  for(const [k,v] of deviceJoins)if(!v.length||now-v[v.length-1]>60000)deviceJoins.delete(k);
+  for(const [k,v] of failedAdmin)if(!v.length||now-v[v.length-1]>60000)failedAdmin.delete(k);
+  for(const [k,v] of deviceBans)if(now>=v)deviceBans.delete(k);
 }
 const reportReasons=new Set(['harassment','sexual content','suspected minor','threat','scam or spam','other']);
 function addReport(entry){
-  prune();if(reports.size>=MAX_REPORTS)return null;
-  const key=id(10);reports.set(key,{id:key,created:Date.now(),status:'open',...entry});return key;
+  const key=id(10);try{return reportStore.add({id:key,created:Date.now(),status:'open',...entry})?key:null;}catch{console.error('Report store write unavailable');return null;}
 }
 function bearer(req){return req.headers.authorization?.startsWith('Bearer ')?req.headers.authorization.slice(7):'';}
 const rate=(list,ms,cap)=> {const cutoff=Date.now()-ms;while(list.length&&list[0]<cutoff)list.shift();if(list.length>=cap)return false;list.push(Date.now());return true;};
@@ -85,7 +96,8 @@ const server=http.createServer(async(req,res)=>{
   res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'");
   if(process.env.RENDER)res.setHeader('Strict-Transport-Security','max-age=31536000');
   const url=req.url.split('?')[0];
-  if(req.method==='GET'&&url==='/health')return reply(res,200,{ok:true,version:'1.0.0-beta'});
+  if(req.method==='GET'&&url==='/health')return reply(res,200,{ok:true,version:'1.1.0-beta'});
+  if(req.method==='GET'&&url==='/config')return reply(res,200,{betaInvite:!!BETA_CODE,reportStorage:reportStore.mode});
   if((req.method==='GET'||req.method==='HEAD')&&staticFiles[url]){
     const f=staticFiles[url];res.writeHead(200,{'Content-Type':f.mime});return res.end(req.method==='HEAD'?undefined:f.body);
   }
@@ -98,32 +110,38 @@ const server=http.createServer(async(req,res)=>{
     const b=JSON.parse(Buffer.concat(parts).toString()||'{}');
     if(!b||typeof b!=='object'||Array.isArray(b))return reply(res,400,{error:'Invalid request'});
     if(url.startsWith('/admin/')){
-      if(!rate(adminAttempts,60000,60))return reply(res,429,{error:'Too many requests'});
       const secret=process.env.ADMIN_TOKEN;
-      if(!secret||secret.length<32||!safe(bearer(req),secret))return reply(res,403,{error:'Access denied'});
+      if(!secret||secret.length<32||!safe(bearer(req),secret)){const k=networkKey(req), attempts=failedAdmin.get(k)||[];if(failedAdmin.size<2000||failedAdmin.has(k))failedAdmin.set(k,attempts);if(!rate(attempts,60000,12))return reply(res,429,{error:'Too many attempts'});return reply(res,403,{error:'Access denied'});}
       prune();
-      if(url==='/admin/list')return reply(res,200,{online:online(),waiting:[...users.values()].filter(u=>u.queue&&active(u)).length,reports:[...reports.values()].reverse()});
+      if(url==='/admin/list')return reply(res,200,{online:online(),waiting:[...users.values()].filter(u=>u.queue&&active(u)).length,storage:reportStore.mode,betaInvite:!!BETA_CODE,reports:reportStore.list()});
       if(url==='/admin/action'){
-        const report=reports.get(b.id);if(!report)return reply(res,404,{error:'Report not found'});
-        if(!['resolve','dismiss','ban-session'].includes(b.action))return reply(res,400,{error:'Invalid action'});
-        if(b.action==='ban-session'){
+        const report=typeof b.id==='string'?reportStore.get(b.id):null;if(!report)return reply(res,404,{error:'Report not found'});
+        if(report.status!=='open')return reply(res,409,{error:'Report already reviewed'});
+        if(!['resolve','dismiss','ban-session','ban-device-24h'].includes(b.action))return reply(res,400,{error:'Invalid action'});
+        if(b.action==='ban-session'||b.action==='ban-device-24h'){
           const target=[...users.values()].find(u=>u.publicId===report.target);
-          if(target){target.banned=true;split(target,'moderation action');}
+          if(!target)return reply(res,409,{error:'Target session is no longer active'});
+          if(b.action==='ban-device-24h'){deviceBans.set(target.device,Date.now()+86400000);for(const user of users.values())if(user.device===target.device){user.banned=true;split(user,'moderation action');}}else{target.banned=true;split(target,'moderation action');}
         }
-        report.status=b.action;return reply(res,200,{ok:true});
+        report.status=b.action;report.reviewed=Date.now();reportStore.update(report);return reply(res,200,{ok:true});
       }
       return reply(res,404,{error:'Not found'});
     }
     if(url==='/join'){
       prune();
       if(b.adult!==true||b.rules!==true)return reply(res,400,{error:'Confirm age and rules'});
-      if(!rate(joins,60000,100)||users.size>=MAX_USERS)return reply(res,429,{error:'Beta capacity reached; try later'});
+      const feedbackOnly=b.purpose==='feedback';
+      if(!feedbackOnly&&BETA_CODE&&!safe(b.betaCode,BETA_CODE))return reply(res,403,{error:'A valid beta access code is required'});
+      const device=readDevice(req,res);if(deviceBans.has(device))return reply(res,403,{error:'Access temporarily blocked'});
+      const attempts=deviceJoins.get(device)||[];if(deviceJoins.size>=2000&&!deviceJoins.has(device))return reply(res,429,{error:'Beta capacity reached; try later'});deviceJoins.set(device,attempts);
+      if(!rate(attempts,60000,8)||!rate(joins,60000,100)||users.size>=MAX_USERS)return reply(res,429,{error:'Beta capacity reached; try later'});
       const token=id();
-      users.set(token,{token,publicId:id(12),last:Date.now(),events:[],seq:0,block:new Set(),seen:new Set(),rate:[],messagesRate:[],reportRate:[],skip:null});
+      users.set(token,{token,device,feedbackOnly,publicId:id(12),last:Date.now(),events:[],seq:0,block:new Set(),seen:new Set(),rate:[],messagesRate:[],reportRate:[],skip:null});
       return reply(res,200,{id:token});
     }
     const u=users.get(bearer(req));
-    if(!u||u.banned||Date.now()-u.last>EXPIRE)return reply(res,401,{error:'Session expired'});
+    if(!u||u.banned||deviceBans.has(u.device)||Date.now()-u.last>EXPIRE)return reply(res,401,{error:'Session expired'});
+    if(u.feedbackOnly&&url!=='/feedback')return reply(res,403,{error:'Feedback session only'});
     if(!rate(u.rate,10000,50))return reply(res,429,{error:'Slow down'});
     u.last=Date.now();
     if(url==='/poll'||url==='/start')u.lastPresence=u.last;
@@ -151,7 +169,8 @@ const server=http.createServer(async(req,res)=>{
     }else if(url==='/feedback'){
       if(typeof b.text!=='string'||!b.text.trim()||b.text.length>1000)return reply(res,400,{error:'Enter a message of 1–1000 characters'});
       if(!rate(u.reportRate,60000,3))return reply(res,429,{error:'Too many reports'});
-      const key=addReport({kind:'feedback',text:b.text.trim(),reason:'contact request',reporter:u.publicId});
+      const category=['bug','privacy','safety','other'].includes(b.category)?b.category:'other';
+      const key=addReport({kind:'feedback',category,text:b.text.trim(),reason:'contact request',reporter:u.publicId});
       if(!key)return reply(res,503,{error:'Feedback queue full, try later'});
       return reply(res,200,{ok:true,reference:key});
     }else if(url==='/report'){
@@ -187,7 +206,8 @@ const server=http.createServer(async(req,res)=>{
       emit(u,{type:'game',room:g.id});emit(p,{type:'game',room:g.id});
     }else return reply(res,404,{error:'Not found'});
     return reply(res,200,{ok:true});
-  }catch{ return reply(res,400,{error:'Invalid request'}); }
+  }catch(err){ if(err instanceof SyntaxError)return reply(res,400,{error:'Invalid request'});
+    console.error('Request failed without recording user content');return reply(res,503,{error:'Service temporarily unavailable'}); }
 });
 setInterval(prune,5000).unref();
 server.requestTimeout=30000;server.headersTimeout=10000;
